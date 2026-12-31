@@ -23,6 +23,7 @@
   <span class="tag" data-t="replayTag"></span>
   <button id="play" aria-label="Play the replay">▶</button>
   <div class="time"><input id="clock" type="range" step="1" aria-label="Time of day"><div id="marks"></div></div>
+  <button class="btn" id="endLive" data-t="endLive"></button>
   <output id="now"></output>
 </div>
 
@@ -32,17 +33,20 @@
       <button data-tab="safe"><i>1</i><span data-t="tabSafe"></span></button>
       <button data-tab="story"><i>2</i><span data-t="tabStory"></span></button>
       <button data-tab="after"><i>3</i><span data-t="tabAfter"></span></button>
+      <button data-tab="next"><i>4</i><span data-t="tabNext"></span></button>
     </nav>
 
     <div data-panel="safe">
       <h2 data-t="where"></h2>
       <div id="places" class="chips"></div>
       <div class="chips"><button id="gps" data-t="gps"></button><span class="hint" data-t="tap"></span></div>
+      <div class="row walker"><span class="hint" data-t="who"></span><div class="seg pace"><button data-pace="1" data-t="adult"></button><button data-pace="0.6" data-t="older"></button><button data-pace="0.4" data-t="helping"></button></div></div>
 
       <div id="verdict" aria-live="assertive">
         <h1 id="head"></h1>
         <p id="when"></p>
         <p id="walk"></p>
+        <p id="leave"></p>
         <p id="rule"></p>
       </div>
 
@@ -51,23 +55,31 @@
         <a class="btn" href="tel:102" data-t="ambulance"></a>
         <a class="btn" id="sms" href="#" data-t="sms"></a>
         <button class="btn" id="speak" data-t="speak"></button>
+        <button class="btn wide" id="cardBtn" data-t="card"></button>
       </div>
 
+      <button class="btn report" id="reportBtn" data-t="report"></button>
+      <details class="more" id="more">
+        <summary data-t="offlineHead"></summary>
       <div class="code">
         <h2 data-t="codeTitle"></h2>
         <div id="digits"></div>
         <p data-t="codeHow"></p>
         <p id="codeMeaning" class="hint"></p>
+        <div class="sound"><button class="btn" id="send" data-t="send"></button><button class="btn" id="listen"></button></div>
+        <p id="soundMsg" class="hint" role="status"></p>
+        <label class="hint pass"><input type="checkbox" id="pass"> <span data-t="passOn"></span></label>
+        <button class="btn report radio" id="radioBtn" data-t="radioBtn"></button>
         <form id="enter">
-          <input id="codeIn" inputmode="numeric" autocomplete="off" maxlength="5">
+          <input id="codeIn" inputmode="numeric" autocomplete="off" maxlength="6">
           <button class="btn" data-t="codeGo"></button>
         </form>
         <p id="codeErr" role="alert"></p>
-        <div class="row"><span data-t="sizeQ" class="hint"></span><div class="seg" id="size">
+        <div class="row"><span data-t="sizeQ" class="hint"></span><div class="seg sizes" id="size">
           <button data-size="0" data-t="small"></button><button data-size="1" data-t="aug"></button><button data-size="2" data-t="big"></button>
         </div></div>
       </div>
-      <p class="sc" data-t="scSafe"></p>
+      </details>
     </div>
 
     <div data-panel="story" hidden>
@@ -78,17 +90,58 @@
       <p data-t="silenceHow"></p>
       <div id="bars"></div>
       <p class="hint" data-t="silenceHonest"></p>
+      <div class="minutes">
+        <h2 data-t="minutesTitle"></h2>
+        <p class="hint" data-t="minutesHow"></p>
+        <div class="seg pace"><button data-pace="1" data-t="adult"></button><button data-pace="0.6" data-t="older"></button><button data-pace="0.4" data-t="helping"></button></div>
+        <svg id="curve" viewBox="0 0 390 196" role="img" aria-labelledby="curveSay"></svg>
+        <p id="curveSay" role="status"></p>
+        <p class="hint" data-t="paceNote"></p>
+      </div>
       <p data-t="anywhere"></p>
-      <p class="sc" data-t="scStory"></p>
+    </div>
+
+    <div data-panel="next" hidden>
+      <h2 data-t="nextTitle"></h2>
+      <p data-t="nextWhat"></p>
+      <div class="seg sizes" id="size2"><button data-size="0" data-t="small"></button><button data-size="1" data-t="aug"></button><button data-size="2" data-t="big"></button></div>
+      <div class="seg pace"><button data-pace="1" data-t="adult"></button><button data-pace="0.6" data-t="older"></button><button data-pace="0.4" data-t="helping"></button></div>
+      <p id="gain" role="status"></p>
+      <ol id="paths" class="sites"></ol>
+      <p class="hint" data-t="pathsHonest"></p>
+      <div class="part">
+        <h2 data-t="hornTitle"></h2>
+        <p class="hint" data-t="hornHow"></p>
+        <div class="seg" id="radius"><button data-radius="150">150 m</button><button data-radius="300">300 m</button><button data-radius="500">500 m</button></div>
+        <p id="hornSay" role="status"></p>
+        <ol id="horns" class="sites"></ol>
+      </div>
+      <button class="btn report" id="export" data-t="exportBtn"></button>
     </div>
 
     <div data-panel="after" hidden>
-      <h2 data-t="afterTitle"></h2>
-      <p data-t="afterWhat"></p>
-      <div id="plans"></div>
-      <p id="planNote"></p>
-      <ol id="top"></ol>
-      <p class="sc" data-t="scAfter"></p>
+      <h2 data-r="title"></h2>
+      <p class="hint" data-r="how"></p>
+      <div class="row"><span data-t="sizeQ" class="hint"></span><div class="seg sizes" id="size3"><button data-size="0" data-t="small"></button><button data-size="1" data-t="aug"></button><button data-size="2" data-t="big"></button></div></div>
+      <div class="row"><span data-r="who" class="hint"></span><div class="seg pace"><button data-pace="1" data-t="adult"></button><button data-pace="0.6" data-t="older"></button><button data-pace="0.4" data-t="helping"></button></div></div>
+      <div id="scoreWrap"><table id="score"></table></div>
+      <p id="gainSay" role="status"></p>
+      <div class="part">
+        <h2 data-r="need"></h2>
+        <ol id="need" class="sites"></ol>
+        <p id="picked" role="status"></p>
+      </div>
+      <div class="part">
+        <h2 data-r="reports"></h2>
+        <ul id="reports"></ul>
+        <div class="sound"><button class="btn" id="drill" data-r="drill"></button><button class="btn" id="clearReports" data-r="clear" hidden></button></div>
+      </div>
+      <div class="part">
+        <h2 data-r="weak"></h2>
+        <p class="hint" data-r="weakHow"></p>
+        <ol id="weak" class="sites"></ol>
+      </div>
+      <a class="btn report" id="cityLink" href="control.html?nointro" data-r="transit" hidden></a>
     </div>
 
     <details>
@@ -100,11 +153,24 @@
   <section id="mapwrap">
     <canvas id="map"></canvas>
     <div class="zoom"><button data-zoom="in" aria-label="Zoom in">+</button><button data-zoom="out" aria-label="Zoom out">−</button><button data-zoom="all" data-t="valley"></button></div>
-    <div class="legend">
+    <div class="legend" id="legend">
       <span><i class="water"></i><span data-t="lWater"></span></span>
       <span><i class="path"></i><span data-t="lPath"></span></span>
       <span><i class="route"></i><span data-t="lRoute"></span></span>
       <span><i class="cut"></i><span data-t="lCut"></span></span>
+    </div>
+    <div class="legend" id="legendAfter" hidden>
+      <span><i class="dot ok"></i><span data-r="lRoad"></span></span>
+      <span><i class="dot walks"></i><span data-r="lWalk"></span></span>
+      <span><i class="dot none"></i><span data-r="lNone"></span></span>
+      <span><i class="cut"></i><span data-t="lCut"></span></span>
+      <span><i class="route"></i><span data-r="lRebuilt"></span></span>
+    </div>
+    <div class="legend" id="legendNext" hidden>
+      <span><i class="route"></i><span data-t="lOut"></span></span>
+      <span><i class="cut"></i><span data-t="lStuck"></span></span>
+      <span><i class="newpath"></i><span data-t="lNew"></span></span>
+      <span><i class="horn"></i><span data-t="lHorn"></span></span>
     </div>
   </section>
 </main>
@@ -124,12 +190,86 @@
     </ul>
     <div class="go">
       <button class="btn main" id="introSafe" data-t="tabSafe" autofocus></button>
+      <a class="btn" id="introCity" href="control.html" data-t="control" hidden></a>
       <button class="btn" id="introPlay" data-t="introPlay"></button>
     </div>
     <p class="note" data-t="introNote"></p>
   </div>
 </dialog>
 
+<dialog id="alarm" aria-labelledby="alarmHead">
+  <div class="sheet">
+    <p class="from" data-t="heard"></p>
+    <h1 id="alarmHead"></h1>
+    <p id="alarmWhen"></p>
+    <p id="alarmWalk"></p>
+    <div class="go">
+      <button class="btn main" id="alarmShow" data-t="codeGo" autofocus></button>
+      <button class="btn" id="alarmRelay" data-t="relay"></button>
+      <button class="btn" id="alarmStop" data-t="stop"></button>
+    </div>
+    <p class="note" id="alarmNote"></p>
+  </div>
+</dialog>
+
+<dialog id="report" aria-labelledby="reportHead">
+  <div class="sheet">
+    <h1 id="reportHead" data-t="reportHead"></h1>
+    <p class="warn" data-t="reportWarn"></p>
+    <div id="ask">
+      <h2 data-t="reportWhere"></h2>
+      <div class="chips" id="origins"></div>
+      <h2 data-t="reportSize"></h2>
+      <div class="seg" id="reportSizes"><button data-size="0" data-t="small"></button><button data-size="1" data-t="aug" class="on"></button><button data-size="2" data-t="big"></button></div>
+      <div class="go"><button class="btn main" id="make" data-t="make" disabled></button><button class="btn" data-close data-t="cancel"></button></div>
+    </div>
+    <div id="made" hidden>
+      <div class="digits" id="madeDigits"></div>
+      <p id="madeMeaning"></p>
+      <p data-t="shout"></p>
+      <div class="go"><button class="btn main" id="madePlay" data-t="send"></button><button class="btn" id="madeShare" data-t="share"></button><button class="btn" id="madeRadio" data-t="byRadio" hidden></button><button class="btn" data-close data-t="codeGo"></button></div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="radio" aria-labelledby="radioHead">
+  <div class="sheet">
+    <h1 id="radioHead" data-t="radioHead"></h1>
+    <p data-t="radioWhat"></p>
+    <div class="go"><button class="btn main" id="connect" data-t="connect"></button><button class="btn" id="practice" data-t="practice"></button></div>
+    <p id="radioStatus" role="status"></p>
+    <div id="watch" hidden>
+      <div class="seg" id="role"><button data-role="listen" data-t="roleListen"></button><button data-role="watch" data-t="roleWatch"></button></div>
+      <label id="whereRow" hidden><span class="hint" data-t="watcherAt"></span><select id="where"></select></label>
+    </div>
+    <p id="beat" role="status"></p>
+    <div class="go"><button class="btn" id="cut" data-t="cut" hidden></button><button class="btn" data-close data-t="cancel"></button></div>
+    <p class="hint" data-t="radioNote"></p>
+  </div>
+</dialog>
+
+<dialog id="road" aria-labelledby="roadHead">
+  <div class="sheet">
+    <h1 id="roadHead"></h1>
+    <p id="roadHow"></p>
+    <div id="roadAsk">
+      <button class="btn gone" data-state="0"></button><button class="btn open" data-state="1"></button><button class="btn hurt" data-state="2"></button>
+      <button class="btn" data-close></button>
+    </div>
+    <div id="roadMade" hidden>
+      <div class="digits" id="roadDigits"></div>
+      <div class="go"><button class="btn main" id="roadRadio" hidden></button><button class="btn" id="roadShare"></button><button class="btn" data-close></button></div>
+    </div>
+  </div>
+</dialog>
+
+<div id="toast" role="status" hidden></div>
+<div id="print"></div>
+
+<script src="signal.js"></script>
+<script src="prepare.js"></script>
+<script src="radio.js"></script>
+<script src="reconnect.js"></script>
 <script src="flood.js"></script>
 </body>
 </html>

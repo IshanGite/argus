@@ -284,6 +284,9 @@ class Valley:
         return float((self.length[e] * np.where(self.bridge[e] >= 0, 5, 1)).sum())
 
 
+BUDGET_M = 1500      # metres of road work one crew gets through; chosen before, not from, any plan
+
+
 def recovery(v: Valley, settlements: list, hospitals: np.ndarray) -> dict:
     """Which washed-out stretches to rebuild first, against two common orders."""
     cut = v.lost()
@@ -351,9 +354,14 @@ def recovery(v: Valley, settlements: list, hospitals: np.ndarray) -> dict:
             points.append((round(spent), connected(state)))
         return points
 
-    south_first = np.argsort([np.mean(v.lat[v.u[s]]) for s in sites])     # from the capital side up
+    # How a crew works without a planner: outwards from the hospitals, nearest damage first (by road).
+    road = v.kind == 2
+    g = coo_matrix((np.r_[v.length[road], v.length[road]], (np.r_[v.u[road], v.v[road]], np.r_[v.v[road], v.u[road]])),
+                   shape=(v.n, v.n)).tocsr()
+    by_road = dijkstra(g, indices=hospitals, min_only=True)
+    outward = np.argsort([min(min(by_road[v.u[e]], by_road[v.v[e]]) for e in s) for s in sites], kind="stable")
     argus = argus_order()
-    orders = {"argus": argus, "nearest": [int(i) for i in south_first],
+    orders = {"argus": argus, "nearest": [int(i) for i in outward],
               "smallest": [int(i) for i in np.argsort(costs)]}
     curves = {k: curve(o) for k, o in orders.items()}
     total = int(base.sum())
@@ -361,7 +369,7 @@ def recovery(v: Valley, settlements: list, hospitals: np.ndarray) -> dict:
     def at(points, budget):
         return max((n for c, n in points if c <= budget), default=points[0][1])
 
-    budget = round(float(costs[argus[:6]].sum())) if argus else 0
+    budget = BUDGET_M
     top = []
     state = cut.copy()
     for s in argus[:6]:
