@@ -20,6 +20,7 @@ from engine import KINDS, PROFILES, City, Plan, Scenario, compact_minutes
 
 STATIC = Path(__file__).resolve().parent / "static"
 SCENARIOS = Path(__file__).resolve().parent / "scenarios"
+BENCHMARK = Path(__file__).resolve().parent / "snapshot" / "benchmark.json"
 TYPES = {".json": "application/json", ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".png": "image/png",
          ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json"}
 
@@ -135,6 +136,10 @@ class App:
                          "boats": plan.boats}}
         if len(self._recovered) >= 24:
             self._recovered.clear()
+        if BENCHMARK.exists():
+            bench = json.loads(BENCHMARK.read_text())
+            result["bench"] = {"floods": bench["floods"], "versus": bench["versus"]["biggest"],
+                               **{k: bench["strategies"][k]["rescued_share"] for k in ("argus", "biggest")}}
         self._recovered[key] = result
         return result
 
@@ -197,7 +202,7 @@ class App:
                 alert["after"] = {k: later[k] for k in ("reachable", "minutes", "to", "reason") if k in later}
             alert["message"] = cameras.message(alert, now)
         # one message for the whole batch: the phone drops texts that arrive within 5 s of each other
-        sent = argus_bridge.broadcast("\n".join(a["message"] for a in found)) if found and body.get("events") \
+        sent = argus_bridge.broadcast("\n".join([cameras.HEADER, *(a["message"] for a in found)])) if found and body.get("events") \
             else "Demo: not sent."
         return {"alerts": found, "sent": sent}
 

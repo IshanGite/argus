@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import struct
 import time
 
@@ -139,10 +140,13 @@ def equity(city: City, sc: Scenario) -> list[dict]:
 
 
 # ---------------------------------------------------------------------- am I safe?
+SMALL_CHILDREN = re.compile(r"pre.?school|play.?(school|group)|day.?care|nursery|kids|montessori|kindergarten|creche", re.I)
+
+
 def shelters(city: City, level: float) -> list[dict]:
     """Schools on ground high enough to use as relief posts (an assumption, not an official list)."""
     return [f for f in city.facilities
-            if f["kind"] == "school" and city.node_flood[f["node"]] + 0.3 > level + SHELTER_MARGIN_M]
+            if f["kind"] == "school" and not SMALL_CHILDREN.search(f["name"]) and city.node_flood[f["node"]] + 0.3 > level + SHELTER_MARGIN_M]
 
 
 # ---------------------------------------------------------------------- SOS over the mesh
@@ -254,8 +258,16 @@ def sos(city: City, mesh: Mesh, sources: np.ndarray, lat: float, lon: float) -> 
 
 
 # ---------------------------------------------------------------------- alerts and the ARGUS app
-def alert_text(place: str, level: float, shelter: str | None) -> dict:
-    go = shelter or "the nearest high ground"
+def alert_text(place: str, level: float, shelter: str | None, now: float = 0.0) -> dict:
+    go = f"{shelter} (a school, not a declared shelter)" if shelter else "the nearest high ground"
+    if level <= now:                      # already past that level: say what is true, not what might be
+        return {
+            "en": f"FLOOD WARNING: {place} has lost quick access to hospital. Head for {go}.",
+            "hi": f"बाढ़ चेतावनी: {place} से अस्पताल तक जल्दी पहुँचना अब संभव नहीं है। "
+                  f"{shelter or 'ऊँची जगह'} की ओर जाएँ।",
+            "mr": f"पूर इशारा: {place} येथून रुग्णालयात लवकर पोहोचणे आता शक्य नाही. "
+                  f"{shelter + ' येथे' if shelter else 'उंच जागी'} जा.",
+        }
     return {
         "en": f"FLOOD WARNING: if the river rises {level:g} m, {place} loses quick access to hospital. "
               f"Move early towards {go}.",
@@ -279,7 +291,7 @@ def bundle(city: City, sc: Scenario, horizon: float = 2.0, posts: list[dict] | N
                      default=None)
         if refuge:
             chosen.setdefault(refuge["name"], refuge)
-        text = alert_text(place["name"], place["delayed_at"], refuge and refuge["name"])
+        text = alert_text(place["name"], place["delayed_at"], refuge and refuge["name"], sc.water_level)
         texts.append(dict(text, place=place["name"], level=place["delayed_at"]))
         incidents.append({"id": f"argus-flood-{now}-{i}", "sender": "ARGUS planner (simulation)",
                           "content": f"SIMULATION, not an official warning. {text['en']} geo:{place['lat']:.5f},{place['lon']:.5f}",

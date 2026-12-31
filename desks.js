@@ -140,7 +140,7 @@ function drawSos(s, now) {
 }
 
 /* ---------- ARGUS cameras: what the detectors saw, checked against the flood and the plan ---------- */
-const CAM_TAG = { close: () => "road closed", rescue: () => "person down", waiting: (a) => `${a.people} waiting`, safety: () => "fight" };
+const CAM_TAG = { check: () => "smoke", close: () => "road closed", rescue: () => "person down", waiting: (a) => `${a.people} waiting`, safety: () => "fight" };
 const reach = (r) => (r.reachable ? `${r.to}, ${Math.round(r.minutes)} min` : "no open way to a hospital");
 async function replayCameras() {
   const button = $("#cams"), plan = desks.recover.plan;   // taken before anything below resets it
@@ -154,7 +154,7 @@ async function replayCameras() {
     $("#camList").replaceChildren(...alerts.map((a) => {
       const after = a.after && a.kind !== "close" ? ` After the recovery plan: ${reach(a.after)}.` : "";
       const li = row(a.place, CAM_TAG[a.kind](a), a.kind !== "close" && !a.now.reachable ? "crit" : "bad",
-        a.message + after, () => flyTo(a.lat, a.lon, 0.3));
+        a.message.replace(/^\[\w+\] /, "") + after, () => flyTo(a.lat, a.lon, 0.3));
       return li;
     }));
     home(700); dirty = true;
@@ -201,7 +201,7 @@ desks.flood = {
       return row(p.name, tag, tone, detail, () => flyTo(p.lat, p.lon, 0.3));
     }));
     if (!hurt.length) $("#places").append(el("li", "None. Every area still has a quick way to hospital.", "empty"));
-    const crowd = [...a.crowding.hospitals.map((h) => ({ ...h, title: h.name, say: "street corners now head here" })),
+    const crowd = [...a.crowding.hospitals.map((h) => ({ ...h, title: h.name, say: "junctions now head here" })),
       ...a.crowding.bridges.map((b) => ({ ...b, title: `${b.name}, ${b.near}`, say: "trips now cross here" }))];
     $("#crowdBox").hidden = !crowd.length;
     $("#crowd").replaceChildren(...crowd.map((c) => row(c.title, c.before >= 50 ? `${(c.now / c.before).toFixed(1)}× usual` : "new route", "bad",
@@ -217,7 +217,7 @@ desks.flood = {
     try {
       const { rows } = await api("/api/equity", payload());
       if (this.whoKey !== key) return;
-      table($("#who"), ["", "≤ 30 min", "dry day", "areas hit"],
+      table($("#who"), ["", "≤ 30 min", "dry day", "areas badly affected"],
         rows.map((r) => [r.label, num(r.within30, "%"), num(r.within30_normal, "%"), num(r.affected)]), rows.findIndex((r) => r.profile === S.profile));
     } catch { this.whoKey = null; }
   },
@@ -292,12 +292,12 @@ desks.recover = {
       for (const a of res.actions) {
         await sleep(550);
         if (id !== requestId) return;
-        const gain = a.reconnected > 0 ? `reconnects ${a.reconnected} street corners` : a.gain > 0 ? "faster care" : "rejoins cut-off streets";
+        const gain = a.reconnected > 0 ? `reconnects ${a.reconnected} junctions` : a.gain > 0 ? "faster care" : "rejoins cut-off streets";
         const [title, detail] = a.type === "corridor" ? [`Reopen ${a.name}`, `${a.near} · ${a.metres} m · ${gain}`]
           : a.type === "camp" ? ["Set up a medical camp", `${a.near} · ${gain}`]
-          : a.type === "boat" ? ["Put a rescue boat across", `${a.near} · ${a.metres} m of water · rejoins ${a.size.toLocaleString("en-IN")} street corners`]
+          : a.type === "boat" ? ["Put a rescue boat across", `${a.near} · ${a.metres} m of water · rejoins ${a.size.toLocaleString("en-IN")} junctions`]
           : ["Run a shuttle to hospital", `from ${a.near}, ${a.km} km · ${gain}`];
-        $("#actions").append(row(title, `${a.cost} u`, "", detail, () => flyTo(a.lat, a.lon, 0.32)));
+        $("#actions").append(row(title, `${a.cost} units`, "", detail, () => flyTo(a.lat, a.lon, 0.32)));
         if (a.type === "corridor") a.edges.forEach((e) => opened.has(e) && this.opened.add(e));
         if (a.type === "camp") this.camps.push([a.lat, a.lon]);
         if (a.type === "shuttle") this.shuttles.push(a.path);
@@ -316,8 +316,8 @@ desks.recover = {
     const m = this.after?.metrics;
     if (!m) return null;
     const was = this.before?.metrics;
-    return [`After the plan: ${m.affected} ${m.affected === 1 ? "area" : "areas"} hit${was ? `, was ${was.affected}` : ""}`,
-      `${m.isolated} cut off · ${m.connected.hospital}% of dry streets reach a hospital`, m.affected > 0];
+    return [`After the plan: ${m.affected} ${m.affected === 1 ? "area" : "areas"} badly affected${was ? `, was ${was.affected}` : ""}`,
+      `${m.isolated + m.submerged_areas} cut off or under water · ${m.connected.hospital}% of dry streets reach a hospital`, m.affected > 0];
   },
   start(before) {
     this.before = before;
@@ -400,9 +400,10 @@ function comparison(res) {
   const facts = el("table", null, "grid");
   const all = (pick) => ["normal", "none", "argus"].map(pick);
   table(facts, ["", "dry day", "flood, no action", "with this plan"], [
-    ["areas cut off", ...all((k) => num(c[k].isolated))],
-    ["areas hit", ...all((k) => num(c[k].affected))],
-    ["dry street corners with no way to hospital", ...all((k) => num(c[k].stranded))],
+    ["areas under water (boats, not repairs)", ...all((k) => num(c[k].submerged_areas))],
+    ["other areas cut off", ...all((k) => num(c[k].isolated))],
+    ["areas badly affected", ...all((k) => num(c[k].affected))],
+    ["dry junctions with no way to hospital", ...all((k) => num(c[k].stranded))],
     ["minutes to hospital, slowed streets", ...all((k) => num(res.trip[k]))],
     ["streets reaching a hospital", ...all((k) => num(c[k].connected.hospital, "%"))],
     ["streets reaching a school", ...all((k) => num(c[k].connected.school, "%"))],
@@ -410,27 +411,39 @@ function comparison(res) {
     ["city joined by road or boat", ...all((k) => num(c[k].network_connected, "%"))],
   ]);
   facts.classList.add("result");
-  box.append(facts);
+  const tiles = el("div", null, "tiles");
+  for (const [label, was, now] of [["junctions with no way to hospital", Math.round(c.none.stranded), Math.round(m.stranded)],
+    ["minutes to hospital, slowed streets", res.trip.none, res.trip.argus],
+    ["areas badly affected", c.none.affected, m.affected]]) {
+    const tile = el("div"), big = el("b", now.toLocaleString("en-IN"));
+    big.prepend(el("s", was.toLocaleString("en-IN")));
+    tile.append(big, el("span", label)); tiles.append(tile);
+  }
+  box.append(tiles, facts, el("p", "Every column times the same streets. A medical camp can be nearer than any hospital was, so a time with the plan can be lower than on a dry day.", "fine"));
   const gained = m.network_connected - c.none.network_connected;
   const say = [`${res.spent} of ${res.budget} units used.`];
   if (gained >= 0.5) say.push(`Network connectivity improves by ${gained.toFixed(1)} points.`);
-  if (c.none.flooded) say.push(`${c.none.flooded}% of street corners are under water: no repair reopens those, their people need rescue.`);
+  if (c.none.flooded) say.push(`${c.none.flooded}% of junctions are under water: no repair reopens those, their people need rescue.`);
   box.append(el("p", say.join(" "), "say"));
 
   const names = { argus: "ARGUS plan", biggest: "Biggest group first", roads: "Road repairs only", shortest: "Shortest first", random: "Random repairs", none: "Do nothing" };
   const keys = Object.keys(names).filter((k) => c[k]);
   box.append(el("h3", "Same budget, other strategies"));
   const t = el("table", null, "grid");
-  table(t, ["", "≤ 30 min", "areas hit", "joined"], keys.map((k) =>
+  table(t, ["", "≤ 30 min", "areas hit badly", "joined"], keys.map((k) =>
     [names[k], num(c[k].within30, "%"), num(c[k].affected), num(c[k].network_connected, "%")]), 0);
   box.append(t);
   const bars = el("div", null, "bars");
-  bars.append(el("h4", "Dry street corners with no way to hospital (lower is better)"));
+  bars.append(el("h4", "Dry junctions with no way to hospital (lower is better)"));
   const top = Math.max(1, ...keys.map((k) => c[k].stranded));
   for (const k of keys) {
     const line = el("div", null, "bar" + (k === "argus" ? " us" : "")), track = el("div"), fill = el("i");
     track.append(fill); line.append(el("span", names[k]), track, el("b", Math.round(c[k].stranded).toLocaleString("en-IN"))); bars.append(line);
     requestAnimationFrame(() => requestAnimationFrame(() => (fill.style.width = `${(c[k].stranded / top) * 100}%`)));
+  }
+  if (res.bench) {
+    const b = res.bench, v = b.versus;
+    box.append(el("p", `Tested on ${b.floods} random floods: ARGUS reconnected ${b.argus}% of stranded streets, “biggest group first” ${b.biggest}%. ARGUS did better in ${v.better}, the same in ${v.equal}, worse in ${v.worse}: it buys the most access per crew unit, so on some floods the simple rule wins.`, "say"));
   }
   const waiting = c.biggest ? "" : " Two more baselines are still being computed.";
   box.append(bars, el("p", `“Biggest group first” has the same camps, shuttles and boats; shortest and random only repair roads. Where a simple rule does better on a row, the table shows it.${waiting}`, "fine"));
@@ -440,16 +453,16 @@ async function rank() {
   const button = $("#rank"), id = requestId;
   button.disabled = true; button.textContent = "Ranking…";
   try {
-    const { links } = await api("/api/critical", payload());
+    /* what to strengthen is decided before the monsoon, so links are ranked on the dry network */
+    const { links } = await api("/api/critical", { ...payload(), water_level: 0, closed_edges: [], closed_routes: [] });
     if (id !== requestId) return;
-    const flooded = S.level > 0 || S.damaged.size > 0;
     const pick = (link, li) => {
       desks.recover.mark = link.edges;
       $$("#links li").forEach((x) => x.classList.toggle("on", x === li));
       flyTo(link.lat, link.lon, 0.5);
     };
     $("#links").replaceChildren(...links.map((link, i) => {
-      const effect = link.junctions > 0 ? `${flooded ? "reconnects" : "if lost, cuts off"} ${link.junctions} street corners` : flooded ? "shortens trips" : "if lost, trips get longer";
+      const effect = link.junctions > 0 ? `if lost, cuts off ${link.junctions} junctions` : "if lost, trips get longer";
       const others = (link.areas || []).filter((n) => n !== link.near);
       const areas = others.length ? ` · also ${others.join(", ")}` : "";
       const li = row(`${i + 1}. ${link.name}`, link.route ? "transit" : `${link.metres} m`, "dim",
@@ -496,7 +509,7 @@ desks.warn = {
     if (S.assess && this.equityFor !== key) {
       this.equityFor = key;
       api("/api/equity", payload()).then(({ rows }) => {
-        table($("#equity"), ["", "≤ 30 min", "dry day", "areas hit"],
+        table($("#equity"), ["", "≤ 30 min", "dry day", "areas badly affected"],
           rows.map((r) => [r.label, num(r.within30, "%"), num(r.within30_normal, "%"), num(r.affected)]), rows.findIndex((r) => r.profile === S.profile));
       }).catch(() => (this.equityFor = null));
     }

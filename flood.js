@@ -73,7 +73,7 @@ const TEXT = {
     replayTag: "Replay of the 26 August 2026 Nepal flood. Not a live warning.",
     tabSafe: "Am I safe?", tabStory: "What happened", tabAfter: "After the flood",
     where: "Where are you?", gps: "◎ Use my location", tap: "or tap the map",
-    go: "Move uphill now", gone: "The water is here. Climb.", near: "Too close. Move higher.", ok: "The model shows no water here",
+    go: "Move uphill now", gone: "The water is here. Climb.", near: "Too close. Move higher.", ok: "No water in the model. Near the river? Climb anyway.",
     upstream: "This warning starts downstream of you",
     when: (t, n) => `Water reaches you around ${t}, in about ${n} minutes.`, whenGone: (t) => `Water reached this spot at about ${t}.`,
     walk: (dir, climb, m, min) => `Start ${dir}. ${m} m of path, ${climb} m up. About ${min} minutes.`,
@@ -84,6 +84,8 @@ const TEXT = {
     notYet: (t) => `No warning yet at ${t}`, notYetSub: (t) => `In this replay the alarm is raised at ${t}.`,
     dips: "The path goes down before it climbs. Do not turn back to the river.",
     reported: "Someone reported a broken road on this way (not checked). Look before you cross; if it is gone, climb straight up.",
+    oldHead: "Old warning. Check before acting.", oldRule: "This link carries a time from hours ago or another day. Ask who sent it, or call 100.",
+    silenceAct: "Get ready. Move away from the river.",
     warnAway: "Flood warning: keep away from the river", warnAwayRule: "The model shows no water at your spot, but it can be wrong. If you are near the river, climb now.",
     drillNote: "PRACTICE only. No flood, and nothing was sent.",
     poorGps: (m) => `Your phone only knows where you are to within ${m} m. Tap your exact spot on the map instead.`,
@@ -194,6 +196,8 @@ const TEXT = {
     notYet: (t) => `${t} मा अझै चेतावनी छैन`, notYetSub: (t) => `यो रिप्लेमा ${t} मा चेतावनी आउँछ।`,
     dips: "बाटो पहिले तल झर्छ, अनि उकालो लाग्छ। खोलातिर नफर्कनुहोस्।",
     reported: "यो बाटोमा सडक भत्किएको खबर छ (जाँच नगरिएको)। तर्नुअघि हेर्नुहोस्; बाटो छैन भने सिधै उकालो चढ्नुहोस्।",
+    oldHead: "पुरानो चेतावनी। कदम चाल्नुअघि पक्का गर्नुहोस्।", oldRule: "यो लिंकको समय धेरै घण्टा अघिको वा अर्कै दिनको हो। कसले पठायो सोध्नुहोस्, वा १०० मा फोन गर्नुहोस्।",
+    silenceAct: "तयार हुनुहोस्। खोलाबाट टाढा सर्नुहोस्।",
     warnAway: "बाढीको चेतावनी: खोलाबाट टाढा रहनुहोस्", warnAwayRule: "नमूनामा तपाईंको ठाउँमा पानी देखिँदैन, तर नमूना गलत हुन सक्छ। खोला नजिक हुनुहुन्छ भने अहिले नै उकालो चढ्नुहोस्।",
     drillNote: "अभ्यास मात्र। बाढी आएको होइन, केही पठाइएको छैन।",
     poorGps: (m) => `फोनले तपाईं कहाँ हुनुहुन्छ भन्ने ${m} मिटरको फरकमा मात्र जान्दछ। नक्सामा आफ्नो ठाउँ छुनुहोस्।`,
@@ -1044,7 +1048,21 @@ function receive(code, how, before = null) {
     $("#alarmWhen").textContent = "";
     $("#alarmWalk").textContent = t.warnAwayRule;
   }
-  $("#alarmRelay").hidden = !!before;
+  /* a silent watcher may be a flat battery, and an old link may be an old flood: neither is an order to run */
+  if (danger && how === "silence") {
+    $("#alarmHead").textContent = t.silenceAct;
+    $("#alarmWhen").textContent = "";
+  }
+  if (old && how === "linked") {
+    box.className = "near";
+    $("#alarmHead").textContent = t.oldHead;
+    $("#alarmWhen").textContent = "";
+    $("#alarmWalk").textContent = t.oldRule;
+  }
+  const stale = old && how === "linked";            // no siren plays for an old link, so nothing to stop or pass on
+  $("#alarmRelay").hidden = !!before || stale;
+  $("#alarmStop").hidden = stale;
+  $("#alarmNote").hidden = stale;
   if (before) {
     $("#alarm .from").textContent += ` · ${t.drill}`;
     $("#alarmNote").textContent = t.drillNote;
@@ -1055,7 +1073,7 @@ function receive(code, how, before = null) {
   if ((how === "heard" || how === "radio") && $("#pass").checked && !passed.has(code)) {
     passed.add(code);
     setTimeout(() => (box.open ? broadcast(sound) : null), 600 + Math.random() * 2400);   // so neighbours do not all speak at once
-  } else if (!(old && how === "linked")) sound();
+  } else if (!stale) sound();
   if (before) { Object.assign(state, before); setTab(before.tab); }
 }
 

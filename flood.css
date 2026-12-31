@@ -51,7 +51,7 @@ h2{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
 #verdict{border-left:4px solid var(--line);padding:6px 0 6px 14px;margin:14px 0}
 #verdict.go{border-color:var(--critical)}
 #verdict.near{border-color:var(--warning)}
-#verdict.ok{border-color:var(--ice)}
+#verdict.ok{border-color:var(--warning)}
 #verdict h1{font-size:30px;line-height:1.15;color:var(--white);font-weight:700}
 #verdict.go h1{color:#ff6b6c}
 #verdict.near h1{color:var(--warning)}
@@ -116,7 +116,8 @@ details p{margin-top:8px;white-space:pre-line}
   html,body{height:auto;overflow:visible}
   body{display:block}
   header{gap:8px;padding:0 10px}
-  .sub,.net{display:none}
+  .sub{display:none}
+  .net{font-size:11px}
   #lang{margin-left:auto}
   #replay{flex-wrap:wrap;gap:8px;padding:6px 10px}
   .tag{max-width:none;flex-basis:100%}

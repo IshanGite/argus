@@ -10,7 +10,7 @@ const WORDS = {
     flooded: "Water is where you are", floodedSub: "Move to the highest floor. Do not walk into moving water. Call 112.",
     hospital: "Nearest hospital", post: "Nearest school on high ground (not a designated shelter)", none: "No dry way right now.",
     walk: (min, km, dir) => `${min} min on foot · ${km} km · set off ${dir}`,
-    keeps: (m) => `This way floods when the river reaches +${m} m.`, keepsAll: "This way stays dry at any level modelled here.", lit: (p) => `Street lights: ${p}% of this way is mapped as lit${p < 30 ? "; the rest is unknown. After dark take a torch and do not go alone" : ""}.`,
+    keeps: (m) => `This way floods when the river reaches +${m} m.`, leave: "Leave now", leaveSub: "This way may flood before you get there. Head for higher ground and call 112.", keepsAll: "This way stays dry at any level modelled here.", lit: (p) => `Street lights: ${p}% of this way is mapped as lit${p < 30 ? "; the rest is unknown. After dark take a torch and do not go alone" : ""}.`,
     detour: (a, b) => `Your usual way (${b} min) is flooded. This way takes ${a} min.`, help: "Cannot walk out? Call 112, or ask a neighbour to stay with you.",
     read: "Read aloud", text: "Text my location", water: "I see water on this street", watered: "Marked. Routes now avoid this street.",
     need: { medical: "Medical", evacuation: "Rescue", supplies: "Food, water" }, people: "People", send: "Try SOS (demo only)", call: "For real help call 112",
@@ -30,7 +30,7 @@ const WORDS = {
     flooded: "आपके यहाँ पानी भर गया है", floodedSub: "सबसे ऊपरी मंज़िल पर जाएँ। बहते पानी में न उतरें। 112 पर कॉल करें।",
     hospital: "सबसे नज़दीकी अस्पताल", post: "ऊँचाई पर नज़दीकी स्कूल (घोषित आश्रय नहीं)", none: "अभी कोई सूखा रास्ता नहीं।",
     walk: (min, km, dir) => `पैदल ${min} मिनट · ${km} किमी · ${dir} की ओर निकलें`,
-    keeps: (m) => `नदी +${m} मी पर पहुँचते ही यह रास्ता डूबेगा।`, keepsAll: "इस मॉडल के हर जलस्तर पर यह रास्ता सूखा रहता है।", lit: (p) => `रोशनी: इस रास्ते का ${p}% नक्शे पर रोशनी वाला दर्ज है${p < 30 ? "; बाकी की जानकारी नहीं। अँधेरे में टॉर्च लें और अकेले न जाएँ" : ""}।`,
+    keeps: (m) => `नदी +${m} मी पर पहुँचते ही यह रास्ता डूबेगा।`, leave: "अभी निकलें", leaveSub: "आपके पहुँचने से पहले यह रास्ता डूब सकता है। ऊँची जगह की ओर जाएँ और 112 पर कॉल करें।", keepsAll: "इस मॉडल के हर जलस्तर पर यह रास्ता सूखा रहता है।", lit: (p) => `रोशनी: इस रास्ते का ${p}% नक्शे पर रोशनी वाला दर्ज है${p < 30 ? "; बाकी की जानकारी नहीं। अँधेरे में टॉर्च लें और अकेले न जाएँ" : ""}।`,
     detour: (a, b) => `आपका रोज़ का रास्ता (${b} मिनट) डूबा है। इस रास्ते में ${a} मिनट लगेंगे।`, help: "पैदल नहीं निकल सकते? 112 पर कॉल करें, या किसी पड़ोसी को साथ रखें।",
     read: "सुनें", text: "अपनी जगह SMS करें", water: "इस गली में पानी दिख रहा है", watered: "दर्ज हुआ। रास्ते अब इस गली से बचेंगे।",
     need: { medical: "इलाज", evacuation: "बचाव", supplies: "खाना-पानी" }, people: "लोग", send: "SOS आज़माएँ (सिर्फ़ डेमो)", call: "असली मदद के लिए 112 पर कॉल करें",
@@ -50,7 +50,7 @@ const WORDS = {
     flooded: "तुमच्या इथे पाणी आले आहे", floodedSub: "सर्वात वरच्या मजल्यावर जा. वाहत्या पाण्यात उतरू नका. 112 वर कॉल करा.",
     hospital: "जवळचे रुग्णालय", post: "उंचावरील जवळची शाळा (घोषित निवारा नाही)", none: "सध्या कोरडा रस्ता नाही.",
     walk: (min, km, dir) => `चालत ${min} मिनिटे · ${km} किमी · ${dir} दिशेने निघा`,
-    keeps: (m) => `नदी +${m} मी वर पोहोचली की हा रस्ता बुडेल.`, keepsAll: "या मॉडेलमधील कोणत्याही पातळीवर हा रस्ता कोरडा राहतो.", lit: (p) => `दिवे: या रस्त्याचा ${p}% भाग नकाशावर दिवे असलेला नोंदला आहे${p < 30 ? "; बाकीची माहिती नाही. अंधारात टॉर्च घ्या आणि एकटे जाऊ नका" : ""}.`,
+    keeps: (m) => `नदी +${m} मी वर पोहोचली की हा रस्ता बुडेल.`, leave: "आत्ताच निघा", leaveSub: "तुम्ही पोहोचण्यापूर्वी हा रस्ता बुडू शकतो. उंच जागी जा आणि 112 वर कॉल करा.", keepsAll: "या मॉडेलमधील कोणत्याही पातळीवर हा रस्ता कोरडा राहतो.", lit: (p) => `दिवे: या रस्त्याचा ${p}% भाग नकाशावर दिवे असलेला नोंदला आहे${p < 30 ? "; बाकीची माहिती नाही. अंधारात टॉर्च घ्या आणि एकटे जाऊ नका" : ""}.`,
     detour: (a, b) => `तुमचा नेहमीचा रस्ता (${b} मिनिटे) पाण्याखाली आहे. या रस्त्याला ${a} मिनिटे लागतील.`, help: "चालत निघू शकत नाही? 112 वर कॉल करा, किंवा शेजाऱ्याला सोबत ठेवा.",
     read: "ऐका", text: "माझे ठिकाण SMS करा", water: "या गल्लीत पाणी दिसत आहे", watered: "नोंद झाली. मार्ग आता ही गल्ली टाळतील.",
     need: { medical: "वैद्यकीय", evacuation: "सुटका", supplies: "अन्न-पाणी" }, people: "माणसे", send: "SOS वापरून पहा (फक्त डेमो)", call: "खऱ्या मदतीसाठी 112 वर कॉल करा",
@@ -195,7 +195,7 @@ desks.safe = {
     this.choose(lat, lon);
     flyTo(lat, lon, 0.3);
   },
-  posts() { return base.facilities.filter((f) => f.kind === "school" && NODE_FLOOD[f.node] + PASSABLE > S.level + 3); },
+  posts() { return base.facilities.filter((f) => f.kind === "school" && !/pre.?school|play.?(school|group)|day.?care|nursery|kids|montessori|kindergarten|creche/i.test(f.name) && NODE_FLOOD[f.node] + PASSABLE > S.level + 3); },
   work() {
     this.routes = null; this.verdict = null;
     if (!this.spot || !base) return;
@@ -207,7 +207,10 @@ desks.safe = {
     this.routes = { hospital, post, usual: usual?.shut && hospital ? usual : null };
     const code = this.codes[this.key()]?.[node];
     const hours = code !== undefined && code < 254 ? Math.max(0, (code / 10 - S.level) / S.rate) : Infinity;
-    const state = !dryAt(node) ? "flooded" : !hospital ? "cut" : hours > 0 && hours <= 6 ? "soon" : "ok";
+    /* the way can go under before a walker gets there, long before the spot itself is cut off */
+    const minutesOpen = hospital && hospital.floods < LEVEL_MAX ? ((hospital.floods - S.level) / S.rate) * 60 : Infinity;
+    const state = !dryAt(node) ? "flooded" : !hospital ? "cut" : minutesOpen <= hospital.minutes + 15 ? "leave"
+      : hours > 0 && hours <= 6 ? "soon" : "ok";
     this.verdict = { state, hours, until: hospital && hospital.floods < LEVEL_MAX ? hospital.floods.toFixed(1) : null };
   },
   headlineText() {
