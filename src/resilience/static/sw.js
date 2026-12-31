@@ -1,6 +1,6 @@
 "use strict";
 /* Keeps the app and the city on the device, so the safety screen opens with no network at all. */
-const CACHE = "argus-flood-v4";
+const CACHE = "argus-flood-v5";
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/";
 const PUBLIC = ["./", "index.html", "flood.css", "flood.js", "data/valley.json", "data/valley.png", "icon.svg", "app.webmanifest"];
 const PLANNER = ["control.html", "style.css", "app.js", "desks.js", "safe.js", "intro.js", "local.js", "py-worker.js",
