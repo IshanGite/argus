@@ -11,6 +11,37 @@ public warning and escape page built around the August 2026 Nepal flood, with a 
 
 ![The public flood page](src/resilience/docs/public-safe.png)
 
+### What it changes in Pune
+
+Severe flood (+8 m in our terrain model), repair crews limited to 60 budget points, central Pune road network:
+
+| | Flood, no action | With the ARGUS plan |
+| --- | --- | --- |
+| Junctions with no way to hospital | 644 | **299** |
+| Minutes to hospital, streets the flood slows | 22.3 | **16.4** |
+| Areas badly affected | 7 | **4** |
+
+![Before and after the recovery plan in central Pune](src/resilience/docs/pune-recovery.png)
+
+These are simulated floods, not observed ones. Over 200 random floods ARGUS is compared with three simpler repair
+orders, including the cases it loses: [results and limits](src/resilience/README.md#results).
+
+### Next to what already exists
+
+| | What it does well | What it does not tell you | Needs |
+| --- | --- | --- | --- |
+| [SACHET and cell broadcast (NDMA)](https://pib.gov.in/PressReleasePage.aspx?PRID=2257102) | Official alerts to every phone in an area | Which way to walk from your street | A working mobile network |
+| [Google Flood Hub](https://sites.research.google/floodforecasting) | River flood forecasts days ahead | Which way to walk, which road to repair first | Internet |
+| Village sirens | Loud, no phone needed | Where to go | Power and upkeep |
+| **ARGUS (prototype)** | A way uphill from your own spot, and a repair order for the city | Nothing official: warnings are unchecked, the ground is a model | One visit online, then works offline |
+
+ARGUS is meant to sit after an official alert, not replace it. We have not tested these side by side; the other rows
+come from their public descriptions.
+
+**Who would run it:** the district or city disaster management cell for the control room, and ward or village
+volunteers as river watchers. The public page is static files (hosted on GitHub Pages at no charge); the radio watch
+also needs Meshtastic LoRa radios, which we have not costed.
+
 It is built on the camera system described further down. A camera event log can ask for rescue, flag a street for a
 person to check, or close a road on a fire alarm, and the alerts go to phones over the Bitchat mesh with no face or
 identity in them. The camera system has no flood detector, so water is read from a photo or simulated, and the replay

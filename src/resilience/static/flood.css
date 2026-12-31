@@ -126,6 +126,9 @@ details p{margin-top:8px;white-space:pre-line}
   #mapwrap{order:-1;height:32vh;border-bottom:1px solid var(--line)}
   #panel>div{padding:10px 12px}
   #verdict{margin:8px 0}
+  /* on a phone the answer comes first, above the place buttons */
+  [data-panel=safe]:not([hidden]){display:flex;flex-direction:column}
+  [data-panel=safe] #verdict{order:-1;margin-top:0}
   #panel{overflow:visible;border-right:0}
   #tabs button i{display:none}
   #marks em{display:none}

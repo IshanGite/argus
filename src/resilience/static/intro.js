@@ -10,6 +10,16 @@ function landing() {
   const px = new Float32Array(n), py = new Float32Array(n);
   const hospitals = base.facilities.filter((f) => f.kind === "hospital").map((f) => f.node);
   const started = performance.now();
+  // Single high junctions (bridges, height-model noise) drew as needles; average each with its neighbours.
+  let relief = Float32Array.from(NODE_FLOOD, (v) => Math.min(v, 24));
+  for (let pass = 0; pass < 4; pass++) {
+    const sum = Float32Array.from(relief), count = new Float32Array(n).fill(1);
+    for (let i = 0; i < U.length; i++) {
+      sum[U[i]] += relief[V[i]]; count[U[i]]++;
+      sum[V[i]] += relief[U[i]]; count[V[i]]++;
+    }
+    relief = sum.map((v, i) => v / count[i]);
+  }
   let drawn = 0;
   const step = (now) => {
     if (introOpen()) landing3d = requestAnimationFrame(step); else return;
@@ -26,7 +36,7 @@ function landing() {
     const ox = width * 0.6, oy = height * 0.44;
     for (let i = 0; i < n; i++) {
       const dx = X[i] - cx, dy = Y[i] - cy, x = dx * ca - dy * sa, y = dx * sa + dy * ca;
-      const z = Math.min(NODE_FLOOD[i], 45) * 26;
+      const z = relief[i] * 26;
       const k = (focal / (focal + y * st - z * ct)) * scale;
       px[i] = ox + x * k; py[i] = oy - (y * ct + z * st) * k;
     }
@@ -45,7 +55,8 @@ function landing() {
     g.textAlign = "right"; g.fillStyle = "#fff";
     g.font = "600 56px 'Archivo SemiCondensed','Helvetica Neue',Arial"; g.fillText(`+${level.toFixed(1)} m`, width - 36, 84);
     g.font = "12px 'Helvetica Neue',Arial"; g.fillStyle = "#6f7c87";
-    g.fillText(`${kmClosed(level).toFixed(0)} km of road under water · central Pune, OpenStreetMap + SRTM`, width - 36, 106);
+    const under = `${kmClosed(level).toFixed(0)} km of road under water`, from = "central Pune, OpenStreetMap + SRTM";
+    (width < 560 ? [under, from] : [`${under} · ${from}`]).forEach((line, i) => g.fillText(line, width - 36, 106 + i * 16));
   };
   landing3d = requestAnimationFrame(step);
 }

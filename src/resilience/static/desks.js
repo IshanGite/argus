@@ -158,6 +158,7 @@ async function replayCameras() {
       return li;
     }));
     home(700); dirty = true;
+    requestAnimationFrame(() => button.parentElement.scrollIntoView({ block: "start", behavior: "smooth" }));
   } catch (err) { toast(err.message); }
   finally { button.disabled = false; }
 }
@@ -297,7 +298,7 @@ desks.recover = {
           : a.type === "camp" ? ["Set up a medical camp", `${a.near} · ${gain}`]
           : a.type === "boat" ? ["Put a rescue boat across", `${a.near} · ${a.metres} m of water · rejoins ${a.size.toLocaleString("en-IN")} junctions`]
           : ["Run a shuttle to hospital", `from ${a.near}, ${a.km} km · ${gain}`];
-        $("#actions").append(row(title, `${a.cost} units`, "", detail, () => flyTo(a.lat, a.lon, 0.32)));
+        $("#actions").append(row(title, `${a.cost} points`, "", detail, () => flyTo(a.lat, a.lon, 0.32)));
         if (a.type === "corridor") a.edges.forEach((e) => opened.has(e) && this.opened.add(e));
         if (a.type === "camp") this.camps.push([a.lat, a.lon]);
         if (a.type === "shuttle") this.shuttles.push(a.path);
@@ -404,7 +405,7 @@ function comparison(res) {
     ["other areas cut off", ...all((k) => num(c[k].isolated))],
     ["areas badly affected", ...all((k) => num(c[k].affected))],
     ["dry junctions with no way to hospital", ...all((k) => num(c[k].stranded))],
-    ["minutes to hospital, slowed streets", ...all((k) => num(res.trip[k]))],
+    ["minutes to hospital, flood-slowed streets", ...all((k) => num(res.trip[k]))],
     ["streets reaching a hospital", ...all((k) => num(c[k].connected.hospital, "%"))],
     ["streets reaching a school", ...all((k) => num(c[k].connected.school, "%"))],
     ["streets reaching a market", ...all((k) => num(c[k].connected.market, "%"))],
@@ -413,15 +414,15 @@ function comparison(res) {
   facts.classList.add("result");
   const tiles = el("div", null, "tiles");
   for (const [label, was, now] of [["junctions with no way to hospital", Math.round(c.none.stranded), Math.round(m.stranded)],
-    ["minutes to hospital, slowed streets", res.trip.none, res.trip.argus],
+    ["minutes to hospital from streets the flood slows", res.trip.none, res.trip.argus],
     ["areas badly affected", c.none.affected, m.affected]]) {
     const tile = el("div"), big = el("b", now.toLocaleString("en-IN"));
-    big.prepend(el("s", was.toLocaleString("en-IN")));
+    big.prepend(el("s", `${was.toLocaleString("en-IN")} → `));
     tile.append(big, el("span", label)); tiles.append(tile);
   }
-  box.append(tiles, facts, el("p", "Every column times the same streets. A medical camp can be nearer than any hospital was, so a time with the plan can be lower than on a dry day.", "fine"));
+  box.append(tiles, facts, el("p", "Every column times the same streets. A medical camp can be nearer than any hospital was, so a time with the plan can be lower than on a dry day." + (cams.length ? " The camera alerts closed more road, so the streets being timed have changed." : ""), "fine"));
   const gained = m.network_connected - c.none.network_connected;
-  const say = [`${res.spent} of ${res.budget} units used.`];
+  const say = [`${res.spent} of ${res.budget} budget points used.`];
   if (gained >= 0.5) say.push(`Network connectivity improves by ${gained.toFixed(1)} points.`);
   if (c.none.flooded) say.push(`${c.none.flooded}% of junctions are under water: no repair reopens those, their people need rescue.`);
   box.append(el("p", say.join(" "), "say"));

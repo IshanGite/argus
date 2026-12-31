@@ -460,6 +460,7 @@ async function start() {
   if (new URLSearchParams(location.search).has("nointro")) $("#intro").classList.add("gone");
   landing();
   await refresh();
+  $("#enter").disabled = false; $("#enter").textContent = "Open the map ↵";
   flushSos();
   try {
     scrubPlaces = (await warningsFor("resident")).places;

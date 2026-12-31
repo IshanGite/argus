@@ -35,7 +35,7 @@ would certainly have survived.
    every swapped neighbouring pair.
 3. **It travels when the network does not.** The digits can be shouted, read on radio, sent in one SMS or link, played
    as tones that another phone hears, or passed over a Meshtastic LoRa radio. A printed village card covers people with
-   no phone.
+   no phone. A shared link also carries the date: an old warning is shown as old, with no siren and no countdown.
 4. **Walking advice, not just a siren.** Where to go, how far, how much climb, how long, never over a bridge.
 5. **Repair for people, not for proximity.** After the flood, repair crews get the order that reconnects the most
    villages to a hospital for the least work. People on the ground report a road with six digits.
