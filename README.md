@@ -23,6 +23,15 @@ public warning and escape page built around the August 2026 Nepal flood, with a 
 
 ![The public flood page](src/resilience/docs/public-safe.png)
 
+The flood solution is built on the camera system described below. Detector events close flooded roads and ask for
+rescue on the planner, and go to phones over the Bitchat mesh, without reading any face or identity:
+
+```text
+camera -> ARGUS detectors -> events.db -> cameras.py -> flood planner -> Bitchat mesh -> Android app
+```
+
+[What is connected and what has been tested](src/resilience/README.md#built-on-argus-cameras-and-mesh).
+
 ---
 
 ![ARGUS system flow](docs/system-flow.png)
