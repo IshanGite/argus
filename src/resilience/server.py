@@ -1,0 +1,273 @@
+"""Local web app for the flood resilience planner.
+
+    python src/resilience/server.py            # http://127.0.0.1:8800
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import numpy as np
+
+import argus_bridge
+import safety
+from engine import KINDS, PROFILES, City, Plan, Scenario, compact_minutes
+
+STATIC = Path(__file__).resolve().parent / "static"
+SCENARIOS = Path(__file__).resolve().parent / "scenarios"
+TYPES = {".json": "application/json", ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".png": "image/png",
+         ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json"}
+
+
+def b64(array: np.ndarray) -> str:
+    return base64.b64encode(array.tobytes()).decode()
+
+
+class App:
+    def __init__(self):
+        self.city = City()
+        self.lock = threading.Lock()
+        self._mesh: safety.Mesh | None = None
+        self._plans: dict = {}
+
+    def base(self) -> dict:
+        c, d = self.city, self.city.data
+        return {
+            "bbox": d["bbox"], "grid": {k: v for k, v in d["grid"].items() if k != "threshold_dm"},
+            "flood_grid": b64(np.array(d["grid"]["threshold_dm"], dtype="<u2")),
+            "lat": b64(c.lat.astype("<f4")), "lon": b64(c.lon.astype("<f4")),
+            "u": b64(c.u.astype("<u4")), "v": b64(c.v.astype("<u4")),
+            "major": b64(np.array([2 if k in ("motorway", "trunk", "primary") else
+                                   1 if k in ("secondary", "tertiary") else 0 for k in c.cls], dtype="u1")),
+            "bridge": b64(c.bridge.astype("u1")), "unlit": b64(c.unlit.astype("u1")),
+            "threshold": b64(c.threshold.astype("<f4")), "node_flood": b64(c.node_flood.astype("<f4")),
+            "facilities": c.facilities, "rivers": d["rivers"],
+            "routes": [{"name": r["name"], "mode": r["mode"], "points": [c.point(s) for s in r["stops"]]}
+                       for r in c.routes],
+            "profiles": {k: v["label"] for k, v in PROFILES.items()},
+            "scenarios": {p.stem: json.loads(p.read_text()) for p in sorted(SCENARIOS.glob("*.json"))},
+            "counts": {"junctions": c.n, "segments": c.m, "neighbourhoods": len(c.places),
+                       "facilities": {k: sum(f["kind"] == k for f in c.facilities) for k in KINDS},
+                       "bus_routes": sum(r["mode"] == "bus" for r in c.routes),
+                       "metro_routes": sum(r["mode"] == "metro" for r in c.routes)},
+        }
+
+    def scenario(self, body: dict) -> Scenario:
+        closed = {int(e) for e in body.get("closed_edges", [])}
+        for point in body.get("closed_points", []):
+            closed.update(self.city.edges_near(point["lat"], point["lon"], point.get("radius_m", 60)))
+        profile = body.get("profile", "resident")
+        if profile not in PROFILES:
+            raise ValueError(f"unknown profile {profile!r}")
+        level = float(body.get("water_level", 0))
+        if not 0 <= level <= 15:
+            raise ValueError("water_level must be between 0 and 15 metres")
+        return Scenario(level, closed, set(body.get("closed_routes", [])), profile)
+
+    def view(self, sc: Scenario, plan: Plan | None = None) -> dict:
+        """An assessment packed for the browser."""
+        result = self.city.assess(sc, plan)
+        result["node_minutes"] = b64(result["node_minutes"])
+        result["next"] = b64(result["next"].astype("<i4"))
+        result["normal_minutes"] = b64(compact_minutes(self.city.normal_times(sc.profile)))
+        result["baseline"] = self.city.baseline(sc.profile)
+        return result
+
+    def assess(self, body: dict) -> dict:
+        return self.view(self.scenario(body))
+
+    def recover(self, body: dict) -> dict:
+        sc = self.scenario(body)
+        budget = min(max(float(body.get("budget", 40)), 1), 200)
+        before = self.city.assess(sc, detail=False)
+        ours = self.city.recover(sc, budget)
+        after = self.view(sc, ours["plan"])
+        compare = {"none": before}
+        compare["argus"] = after["metrics"]
+        short = self.city.recover(sc, budget, "shortest")
+        compare["shortest"] = self.city.assess(sc, short["plan"], detail=False)
+        runs = [self.city.assess(sc, self.city.recover(sc, budget, "random", seed)["plan"], detail=False)
+                for seed in range(3)]
+        compare["random"] = average(runs)
+        plan = ours["plan"]
+        return {"actions": ours["actions"], "spent": ours["spent"], "budget": budget, "after": after,
+                "compare": compare, "opened": sorted(plan.opened),
+                "camps": [self.city.point(n) for n in plan.camps],
+                "shuttles": [[self.city.point(n) for n in s["path"]] for s in plan.shuttles],
+                "plan": {"opened": sorted(plan.opened), "camps": plan.camps, "shuttles": plan.shuttles}}
+
+    def route(self, body: dict) -> dict:
+        sc = self.scenario(body)
+        lat, lon = float(body["lat"]), float(body["lon"])
+        out = {"before": self.city.route(Scenario(profile=sc.profile), lat, lon),
+               "during": self.city.route(sc, lat, lon)}
+        if body.get("plan"):
+            p = body["plan"]
+            out["after"] = self.city.route(sc, lat, lon, Plan(set(p["opened"]), p["camps"], p["shuttles"]))
+        return out
+
+    def critical(self, body: dict) -> dict:
+        return {"links": self.city.critical_links(self.scenario(body))}
+
+    def report(self, body: dict) -> dict:
+        lat, lon = float(body["lat"]), float(body["lon"])
+        image = base64.b64decode(body["image"]) if body.get("image") else None
+        finding = argus_bridge.analyse(image, body.get("text", ""))
+        finding["edges"] = self.city.edges_near(lat, lon, 90) if finding["road_blocked"] else []
+        finding["road"] = self.city.describe(finding["edges"])["name"] if finding["edges"] else None
+        finding["alert"] = argus_bridge.alert(finding, lat, lon) if finding["road_blocked"] else None
+        return finding
+
+    # ------------------------------------------------------------------ public safety
+    def warnings(self, profile: str) -> dict:
+        if profile not in PROFILES:
+            raise ValueError(f"unknown profile {profile!r}")
+        found = safety.warnings(self.city, profile)
+        return {"places": found["places"], "codes": b64(found["codes"])}
+
+    def equity(self, body: dict) -> dict:
+        return {"rows": safety.equity(self.city, self.scenario(body))}
+
+    def mesh_plan(self, sc: Scenario) -> dict:
+        self._mesh = self._mesh or safety.Mesh(self.city)
+        key = (sc.water_level, frozenset(sc.closed_edges))
+        if key not in self._plans:
+            self._plans[key] = safety.mesh_plan(self.city, self._mesh, sc)
+        return self._plans[key]
+
+    def mesh(self, body: dict) -> dict:
+        plan = self.mesh_plan(self.scenario(body))
+        mesh = self._mesh
+        hops = plan["hops"]
+        return {"phones": plan["phones"], "in_danger": plan["in_danger"], "before": plan["before"],
+                "after": plan["after"], "posts": plan["posts"], "timeline": plan["timeline"],
+                "range": safety.MESH_RANGE_M, "spacing": safety.PHONE_SPACING_M, "hops_limit": safety.MESH_HOPS,
+                "moving": safety.MOVING_SHARE, "lat": b64(mesh.lat.astype("<f4")), "lon": b64(mesh.lon.astype("<f4")),
+                "hop": b64(np.where(np.isfinite(hops), hops, 255).astype("u1")),
+                "danger": b64(plan["danger"].astype("u1"))}
+
+    def sos(self, body: dict) -> dict:
+        plan = self.mesh_plan(self.scenario(body))
+        lat, lon = float(body["lat"]), float(body["lon"])
+        out = safety.sos(self.city, self._mesh, plan["sources"], lat, lon)
+        need = body.get("need", "evacuation")
+        if need not in safety.NEEDS:
+            raise ValueError(f"unknown need {need!r}")
+        record = {"lat": lat, "lon": lon, "need": need, "people": max(int(body.get("people", 1)), 1), "waiting": 0}
+        out["satellite"] = safety.satellite([record])
+        out["message"] = f"\U0001F198 {need}, {record['people']} people geo:{lat:.5f},{lon:.5f}"
+        return out
+
+    def dispatch(self, body: dict) -> dict:
+        rate = float(body.get("rate", 0.5))
+        if not 0.05 <= rate <= 3:
+            raise ValueError("rate must be between 0.05 and 3 metres an hour")
+        return safety.dispatch(self.city, self.scenario(body), rate, int(body.get("seed", 11)))
+
+    def publish(self, body: dict) -> dict:
+        built = safety.bundle(self.city, self.scenario(body))
+        status = safety.publish(built["payload"]) if body.get("send") else "Preview"
+        return dict(built, status=status)
+
+
+def average(metrics: list[dict]) -> dict:
+    first = metrics[0]
+    out = {}
+    for key, value in first.items():
+        values = [m[key] for m in metrics]
+        if isinstance(value, dict):
+            out[key] = average(values)
+        else:
+            usable = [v for v in values if v is not None]
+            out[key] = round(float(np.mean(usable)), 1) if usable else None
+    return out
+
+
+POSTS = ("assess", "recover", "route", "critical", "report", "equity", "mesh", "sos", "dispatch", "publish")
+
+
+def answer(app: App, path: str, body: dict | None = None) -> tuple[int, dict]:
+    """One API call, shared by the HTTP server and the in-browser build (static/py-worker.js)."""
+    try:
+        if path == "/api/ping":            # the page uses this to notice it has gone offline
+            return 200, {"ok": True}
+        if path == "/api/base":
+            return 200, app.base()
+        if path.startswith("/api/warnings/"):
+            return 200, app.warnings(path.rsplit("/", 1)[1])
+        if path.startswith("/api/") and path[5:] in POSTS and body is not None:
+            return 200, getattr(app, path[5:])(body)
+        return 404, {"error": "not found"}
+    except (ValueError, KeyError, TypeError) as exc:
+        return 400, {"error": str(exc)}
+
+
+def make_handler(app: App):
+    base_body = json.dumps(app.base()).encode()
+
+    class Handler(BaseHTTPRequestHandler):
+        def send(self, status: int, body: bytes, kind: str):
+            self.send_response(status)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def reply(self, status: int, result: dict):
+            self.send(status, json.dumps(result).encode(), "application/json")
+
+        def do_GET(self):
+            path = self.path.split("?")[0]
+            if path == "/api/base":
+                return self.send(200, base_body, "application/json")
+            if path == "/api/ping":
+                return self.reply(*answer(app, path))
+            if path.startswith("/api/warnings/"):
+                with app.lock:
+                    status, result = answer(app, path)
+                return self.reply(status, result)
+            file = (STATIC / (path.lstrip("/") or "index.html")).resolve()
+            if not file.is_relative_to(STATIC) or not file.is_file():
+                return self.send(404, b"not found", "text/plain")
+            self.send(200, file.read_bytes(), TYPES.get(file.suffix, "application/octet-stream"))
+
+        def do_POST(self):
+            if not self.path.startswith("/api/") or self.path[5:] not in POSTS:
+                return self.send(404, b"not found", "text/plain")
+            # Only this page may call the API (blocks other sites posting to localhost).
+            if not self.headers.get("Content-Type", "").startswith("application/json"):
+                return self.send(415, b"expected application/json", "text/plain")
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                if length > 12_000_000:
+                    raise ValueError("request too large")
+                body = json.loads(self.rfile.read(length) or b"{}")
+            except ValueError as exc:
+                return self.reply(400, {"error": str(exc)})
+            with app.lock:
+                status, result = answer(app, self.path, body)
+            self.reply(status, result)
+
+        def log_message(self, *args):
+            pass
+
+    return Handler
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=8800)
+    args = parser.parse_args()
+    app = App()
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(app))
+    print(f"ARGUS flood resilience planner on http://127.0.0.1:{args.port}", flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

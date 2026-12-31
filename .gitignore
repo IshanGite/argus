@@ -76,3 +76,8 @@ Desktop.ini
 *.temp
 *.swp
 *~
+
+# Flood mobility planner: downloaded inputs (rebuild with fetch_data.py)
+src/resilience/raw/
+src/resilience/_site/
+!src/resilience/static/data/
