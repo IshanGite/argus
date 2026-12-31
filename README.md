@@ -15,6 +15,16 @@ ARGUS is a modular security-camera platform that turns a live camera feed into a
 
 ---
 
+## Flood mobility (INCURSION 2027, SC-1)
+
+**When a flood takes the roads and bridges, can you still get to safe ground and reach a hospital?** An offline
+public warning and escape page built around the August 2026 Nepal flood, with a city recovery planner for Pune.
+**[Try it live](https://ishangite.github.io/argus/)** · details in [src/resilience](src/resilience/README.md).
+
+![The public flood page](src/resilience/docs/public-safe.png)
+
+---
+
 ![ARGUS system flow](docs/system-flow.png)
 
 ## Why ARGUS?
