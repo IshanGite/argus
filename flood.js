@@ -7,6 +7,14 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 
 const TEXT = {
   en: {
+    introWhen: "26 August 2026 · Trishuli valley, Nepal",
+    introHead: "The warning text came 5 minutes before the water.",
+    introBody: "ARGUS is a flood warning for an ordinary phone. It tells you how long you have and where to walk, and it keeps working when the internet is gone.",
+    n1: "25 min", n1b: "of warning at Betrawati, instead of 5",
+    n2: "87%", n2b: "of spots in the water's path could walk out, instead of 52%",
+    n3: "5 digits", n3b: "carry the whole warning, by shout, radio or one SMS",
+    introPlay: "▶ Watch what happened",
+    introNote: "Model results from public data. Not a live warning.",
     sub: "Flood warning for everyone · Trishuli valley, Nepal", control: "City control room ↗",
     online: "online", offline: "offline · still working",
     replayTag: "Replay of the 26 August 2026 Nepal flood. Not a live warning.",
@@ -55,6 +63,14 @@ const TEXT = {
     water: "water", safeHere: "safe ground", silent: "gauge silent",
   },
   ne: {
+    introWhen: "२६ अगस्ट २०२६ · त्रिशूली उपत्यका, नेपाल",
+    introHead: "चेतावनी सन्देश पानी आउनुभन्दा ५ मिनेट अघि मात्र आयो।",
+    introBody: "ARGUS साधारण फोनमा चल्ने बाढी चेतावनी हो। तपाईंसँग कति समय छ र कता हिँड्ने भनेर बताउँछ, र इन्टरनेट नहुँदा पनि चल्छ।",
+    n1: "२५ मिनेट", n1b: "बेत्रावतीमा चेतावनीको समय, ५ मिनेटको सट्टा",
+    n2: "८७%", n2b: "पानीको बाटोमा परेका ठाउँबाट हिँडेर निस्कन सकिने, ५२% को सट्टा",
+    n3: "५ अंक", n3b: "मा पूरै चेतावनी: कराएर, रेडियोबाट वा एउटा SMS मा",
+    introPlay: "▶ के भएको थियो हेर्नुहोस्",
+    introNote: "सार्वजनिक डाटामा आधारित मोडेलको नतिजा। यो प्रत्यक्ष चेतावनी होइन।",
     sub: "सबैका लागि बाढी चेतावनी · त्रिशूली उपत्यका, नेपाल", control: "सहर नियन्त्रण कक्ष ↗",
     online: "अनलाइन", offline: "अफलाइन · चलिरहेको छ",
     replayTag: "२६ अगस्ट २०२६ को नेपाल बाढीको पुनरावृत्ति। यो हालको चेतावनी होइन।",
@@ -537,7 +553,7 @@ function language() {
   const t = tx();
   document.documentElement.lang = lang;
   $$("[data-t]").forEach((el) => { el.textContent = t[el.dataset.t]; });
-  $$("#lang button").forEach((b) => b.classList.toggle("on", b.dataset.lang === lang));
+  $$("#lang button, #introLang button").forEach((b) => b.classList.toggle("on", b.dataset.lang === lang));
   $("#places").innerHTML = PLACES.map((p) => `<button data-id="${p.id}">${p[lang]}</button>`).join("");
   if (D) { panelAfter(); render(); }
 }
@@ -584,8 +600,19 @@ function zoom(factor, sx = map.clientWidth / 2, sy = map.clientHeight / 2) {
   draw();
 }
 
+/* The opening screen says what this is, once. The name in the header brings it back. */
+function wireIntro() {
+  const intro = $("#intro");
+  const enter = (tab) => { intro.close(); setTab(tab); };
+  $("#introSafe").onclick = () => enter("safe");
+  $("#introPlay").onclick = () => { enter("story"); state.clock = +$("#clock").min; render(); play(true); };
+  $("#about").onclick = () => { play(false); intro.showModal(); };
+  intro.onclose = () => localStorage.setItem("introSeen", "1");
+  if (!localStorage.getItem("introSeen") && !location.search.includes("nointro")) intro.showModal();
+}
+
 function wire() {
-  $("#lang").onclick = (e) => { if (e.target.dataset.lang) { lang = e.target.dataset.lang; localStorage.setItem("lang", lang); language(); } };
+  $("#lang").onclick = $("#introLang").onclick = (e) => { if (e.target.dataset.lang) { lang = e.target.dataset.lang; localStorage.setItem("lang", lang); language(); } };
   $("#tabs").onclick = (e) => { const b = e.target.closest("button"); if (b) setTab(b.dataset.tab); };
   $("#places").onclick = (e) => {
     const p = PLACES.find((x) => x.id === e.target.dataset.id);
@@ -677,6 +704,7 @@ async function start() {
   choosePlace(PLACES[0]);
   language();
   setTab("safe");
+  wireIntro();
   /* The city control room needs the Python planner: a local server, or the browser build. */
   if (/\.github\.io$/.test(location.hostname)) $("#control").hidden = false;   // runs in the browser there (local.js)
   else fetch("api/ping").then((r) => { $("#control").hidden = !r.ok; }).catch(() => {});
