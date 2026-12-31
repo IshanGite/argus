@@ -18,7 +18,7 @@ import numpy as np
 import engine
 
 OUT = Path(__file__).parent / "snapshot" / "benchmark.json"
-STRATEGIES = ("none", "random", "shortest", "roads", "argus")
+STRATEGIES = ("none", "random", "shortest", "roads", "biggest", "argus")   # argus stays last
 BUDGET = 60.0
 SWEEP = (20, 40, 60, 100, 150)
 city = None
@@ -67,6 +67,7 @@ def score(sc, plan, normal, stranded):
         "rescued": int((helped & stranded).sum()),
         "connected": m["connected"]["hospital"],
         "isolated": m["isolated"],
+        "joined": m["network_connected"],
         "affected": m["affected"],
         "minutes": float(capped.mean()),
         "stranded_minutes": float(capped[stranded].mean()) if stranded.any() else 0.0,
@@ -94,7 +95,7 @@ def sweep(seed: int) -> dict:
     normal, _, stranded = stranded_streets(sc)
     return {"stranded": int(stranded.sum()),
             **{s: [score(sc, plan_for(sc, s, b, seed), normal, stranded)["rescued"] for b in SWEEP]
-               for s in ("shortest", "argus")}}
+               for s in ("shortest", "biggest", "argus")}}
 
 
 def summarise(rows: list[dict], curve: list[dict]) -> dict:
@@ -103,7 +104,7 @@ def summarise(rows: list[dict], curve: list[dict]) -> dict:
     out = {}
     for s in STRATEGIES:
         out[s] = {k: round(float(np.mean([r[s][k] for r in rows])), 2)
-                  for k in ("connected", "isolated", "affected", "minutes")}
+                  for k in ("connected", "isolated", "affected", "minutes", "joined")}
         out[s]["stranded_minutes"] = round(float(np.mean([r[s]["stranded_minutes"] for r in live])), 1)
         out[s]["rescued_share"] = round(100 * sum(r[s]["rescued"] for r in rows) / total, 1)
     versus = {s: {"better": sum(r["argus"]["rescued"] > r[s]["rescued"] for r in live),
@@ -116,7 +117,7 @@ def summarise(rows: list[dict], curve: list[dict]) -> dict:
         "strategies": out, "versus": versus,
         "sweep": {"budgets": list(SWEEP), "floods": len(curve),
                   **{s: [round(100 * sum(r[s][i] for r in curve) / share, 1) for i in range(len(SWEEP))]
-                     for s in ("shortest", "argus")}},
+                     for s in ("shortest", "biggest", "argus")}},
         "runs": [[r["level"], r["stranded"], r["argus"]["rescued"], r["shortest"]["rescued"]] for r in rows],
     }
 
