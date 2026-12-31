@@ -28,14 +28,20 @@ would certainly have survived.
 ## What is different about the approach
 
 1. **Silence is the alarm.** A gauge that goes quiet may have just been destroyed. ARGUS raises "get ready, confirm
-   upstream" after five silent minutes and does not wait for a high reading. In the replay that is 08:55, not 09:15.
-2. **The whole warning is five digits.** Time, origin and size of the flood, plus a check digit. It can be shouted,
-   read on radio or sent in one SMS. Each phone turns the same five digits into its *own* directions, offline. The
-   check digit (Damm) catches every single wrong digit and every swapped neighbouring pair.
-3. **Walking advice, not just a siren.** Where to go, how far, how much climb, how long, never over a bridge.
-4. **Repair for people, not for proximity.** After the flood, repair crews get the order that reconnects the most
-   villages to a hospital for the least work.
-5. **Built for the public first.** One screen answers one question. A city control room for planners sits behind it.
+   upstream" after a few silent minutes and does not wait for a high reading. In the replay that is 08:55, not 09:15.
+   With two radios, a phone by the river sends "river OK" every minute and three minutes of nothing raises the alarm.
+2. **The whole warning is five digits.** Time, origin and size of the flood, plus a check digit. Each phone turns the
+   same five digits into its *own* directions, offline. The check digit (Damm) catches every single wrong digit and
+   every swapped neighbouring pair.
+3. **It travels when the network does not.** The digits can be shouted, read on radio, sent in one SMS or link, played
+   as tones that another phone hears, or passed over a Meshtastic LoRa radio. A printed village card covers people with
+   no phone.
+4. **Walking advice, not just a siren.** Where to go, how far, how much climb, how long, never over a bridge.
+5. **Repair for people, not for proximity.** After the flood, repair crews get the order that reconnects the most
+   villages to a hospital for the least work. People on the ground report a road with six digits.
+6. **Prepare before the next one.** Short footpaths worth surveying and places for loudspeakers, ranked by how many
+   spots in the water's path they help.
+7. **Built for the public first.** One screen answers one question. A city control room for planners sits behind it.
 
 | What happened | After the flood |
 | --- | --- |
@@ -68,6 +74,22 @@ says so. Optional, for mesh alerts: set `BITCHAT_IP` to a phone running the ARGU
 
 Tests: `.venv/bin/python -m pytest src/resilience/tests`
 
+### Another city
+
+The control room is not tied to Pune. From `src/resilience`, with a bounding box inside one 1-degree elevation tile:
+
+```bash
+ARGUS_BBOX="south,west,north,east" ARGUS_RAW=raw-mycity python fetch_data.py
+ARGUS_BBOX="south,west,north,east" ARGUS_RAW=raw-mycity python build_snapshot.py --name mycity
+ARGUS_SNAPSHOT=snapshot/mycity.json.gz python server.py
+```
+
+`build_snapshot.py` also takes `--gtfs feed.zip` for bus and metro routes, and `--destinations list.csv` (or GeoJSON)
+with `name,kind,lat,lon` to replace OpenStreetMap's hospitals, schools or markets. **Only Pune has been tested.** The
+list of well-known hospitals used to filter OpenStreetMap clinics is Pune's, so elsewhere supply your own list.
+A failure scenario (river rise, closed points, road or bridge names, suspended routes) can be loaded into the control
+room from a small JSON file: see [static/scenario-example.json](static/scenario-example.json).
+
 Rebuild the data from source: `fetch_data.py` then `build_snapshot.py` (Pune); `fetch_valley.py` then
 `build_valley.py` (Trishuli valley).
 
@@ -75,18 +97,33 @@ Rebuild the data from source: `fetch_data.py` then `build_snapshot.py` (Pune); `
 
 | SC-1 asks for | Nepal public page | Pune control room |
 | --- | --- | --- |
-| Simulate several infrastructure failures on a map | 26 August replay: roads and 12 bridges lost as the wave moves; smaller and bigger floods | River-rise slider, damage any road, suspend metro or bus |
-| Affected neighbourhoods and unreachable essential places | Spots in the water's path, villages cut from hospitals | Cut-off areas; unreachable hospitals, schools and markets |
-| Connectivity and travel accessibility before and after recovery | Villages with a road to care: before, after the flood, after repair | Share reaching a hospital, minutes to hospital, areas affected |
-| Identify critical links | The repair order, stretch by stretch | Ranked bridges and roads to strengthen |
-| Restore or maintain mobility | Walking escape routes; repair order | Repairs, medical camps and shuttles under a crew budget |
-| Multimodal | Walking and road vehicles | Walk, bus, metro, shuttle |
-| Accessibility and women's safety (bonus) | English and Nepali, read-aloud, one-tap call and SMS | Reduced-mobility and night (unlit street) profiles |
+| Simulate several infrastructure failures on a map | 26 August replay: roads and 12 bridges lost as the wave moves; smaller and bigger floods | River-rise slider, damage any road, fail 3 key bridges, suspend metro or bus, load a scenario file |
+| Affected neighbourhoods and unreachable essential places | Spots in the water's path, villages cut from hospitals, schools, police and health posts off the road | Areas hit and under water; unreachable hospitals, schools and markets |
+| Connectivity and accessibility before and after recovery | Before, after the flood, after repair, against simple repair orders | Before, after, and the same budget spent by other strategies |
+| Critical infrastructure | Stretches and bridges to strengthen before the next monsoon | Ranked bridges and roads to strengthen |
+| Restore or maintain mobility | Walking escape routes, repair order, missing footpaths, loudspeaker sites | Repairs, medical camps, shuttles and boats under a crew budget |
+| Multimodal | Walking, road vehicles, walk-then-ride across a break | Walk, bus, metro, shuttle, boat |
+| Crowding | | Hospitals and bridges that take on extra traffic (share of street corners, not passengers) |
+| Accessibility and women's safety (bonus) | English and Nepali, read-aloud, slower walking for older people and people carrying someone, one-tap call and SMS | Reduced-mobility profile; night profile that prefers main roads and streets mapped as lit |
 | What-if severity (bonus) | Three flood sizes | 0 to 12 m river rise |
+
+The four measures SC-1 names:
+
+| Measure | Where to see it |
+| --- | --- |
+| Share of locations still connected to essential facilities | Control room, "Before and after": streets reaching a hospital, school and market |
+| Number of isolated neighbourhoods | "Areas cut off" (dry but unable to reach a hospital); neighbourhoods under water are counted separately |
+| Average travel time before and after | "Minutes to hospital" |
+| Improvement in network connectivity | "City joined by road or boat", for example 57.1% to 91.8% at +11 m in central Pune |
+
+What it does **not** do: step-free routes. The map extract has no footpaths or steps, and most Pune streets carry no
+lighting information in OpenStreetMap, so we do not claim either.
 
 ## Results
 
-### Warning time, Trishuli valley (model)
+All numbers below are model results from the committed data.
+
+### Warning time, Trishuli valley
 
 "Could walk out" means a mapped spot in the water's path reaches ground 10 m above the wave before the wave
 arrives, starting 5 minutes after the warning. The baseline is the 09:15 mass text message.
@@ -94,37 +131,38 @@ arrives, starting 5 minutes after the warning. The baseline is the 09:15 mass te
 | | Official text, 09:15 | ARGUS alarm, 08:55 |
 | --- | --- | --- |
 | Time available at Betrawati | 5 min | 25 min |
-| Could walk out, 376 mapped spots | 52% (197) | 87% (326) |
+| Could walk out, 379 mapped spots | 52% (197) | 87% (329) |
 | Smaller flood (60%) | 53% | 94% |
 | Bigger flood (140%) | 52% | 83% |
 
-### Recovery, Trishuli valley (model)
+### Recovery, Trishuli valley
 
-27 mapped settlements had a road to a hospital or clinic before the flood. 5 lose it. Each order gets the same
-amount of repair work (a new bridge counts five times a road).
+27 mapped settlements could drive to a hospital or clinic before the flood. 5 lose it. Each repair order gets the same
+1500 m of road work (a new bridge counts five times its length; the crew budget is our assumption).
 
-| Repair order | Villages with a road to care |
-| --- | --- |
-| Before the flood | 27 |
-| After the flood, no repair | 22 |
-| Baseline: nearest first, working up from the Kathmandu side | 22 |
-| Baseline: cheapest jobs first | 23 |
-| **ARGUS** | **26** |
-
-### Recovery, central Pune (model, crew budget 60)
-
-| River rise | | Reach a hospital | Areas affected | Minutes to hospital |
+| | Before | After, no repair | Baseline: nearest first | **ARGUS order** |
 | --- | --- | --- | --- | --- |
-| +8 m | no recovery | 95.4% | 7 | 16.2 |
-| +8 m | shortest road first | 95.6% | 7 | 16.2 |
-| +8 m | **ARGUS** | **96.0%** | **4** | **15.9** |
-| +11 m | no recovery | 91.5% | 11 | 16.3 |
-| +11 m | shortest road first | 91.6% | 10 | 16.3 |
-| +11 m | **ARGUS** | **92.1%** | **8** | **15.7** |
+| Villages that can drive to a hospital | 27 | 22 | 22 | **25** |
+| Villages where people must walk across a break | 0 | 4 | 4 | **1** |
+| Average minutes to hospital | 17 | 20 | 20 | **17** |
+| Schools, police and health posts off the road | 0 | 8 | 8 | **4** |
 
-The gain in Pune is modest: a city has detours, and much of the lost access is on streets that are under water,
-which no repair crew can fix. "Isolated neighbourhoods" (most junctions with no route at all) does not change at this
-budget: 2 at +8 m and 3 at +11 m.
+A second baseline, shortest jobs first, keeps 23 villages.
+
+### Recovery, central Pune (crew budget 60)
+
+| River rise | | Dry streets reaching a hospital | Areas hit | Minutes to hospital | City joined by road or boat |
+| --- | --- | --- | --- | --- | --- |
+| +8 m | no recovery | 98.7% | 7 | 16.3 | 95.3% |
+| +8 m | shortest road first | 98.8% | 7 | 16.3 | 95.6% |
+| +8 m | **ARGUS** | **99.4%** | **4** | **15.8** | **95.5%** |
+| +11 m | no recovery | 98.4% | 11 | 16.4 | 57.1% |
+| +11 m | shortest road first | 98.4% | 10 | 16.4 | 57.2% |
+| +11 m | **ARGUS** | **99.0%** | **8** | **15.8** | **91.8%** |
+
+The gain in streets and minutes is small: a city has detours. The large gain is at +11 m, where the city otherwise
+splits in two. No neighbourhood is dry and cut off in these two scenarios; 2 are under water at +8 m and 3 at +11 m,
+which no repair can fix.
 
 ### 200 random floods, central Pune (crew budget 60)
 
@@ -134,21 +172,28 @@ street is dry, but the flood leaves it with no way to hospital or 5 or more minu
 
 | Strategy | Stranded streets restored | Areas affected (mean) | Minutes to hospital from stranded streets |
 | --- | --- | --- | --- |
-| no recovery | 0% | 7.76 | 41.3 |
-| random repairs | 0.8% | 7.71 | 41.1 |
-| shortest road first | 1.7% | 7.60 | 40.6 |
-| ARGUS, road repairs only | 1.8% | 7.66 | 40.0 |
-| **ARGUS, repairs + medical camps + shuttles** | **68.7%** | **4.45** | **25.9** |
+| no recovery | 0% | 7.78 | 41.3 |
+| random repairs | 0.8% | 7.72 | 41.0 |
+| shortest road first | 1.7% | 7.61 | 40.6 |
+| ARGUS, road repairs only | 3.6% | 7.64 | 39.7 |
+| biggest group first (same tools as ARGUS) | 57.5% | 5.09 | 26.9 |
+| **ARGUS, repairs + medical camps + shuttles + boats** | **69.7%** | **4.45** | **25.8** |
 
-ARGUS restored more stranded streets than each of the other four in all 200 floods. Over 40 floods the lead holds at
-every budget tried: at 20 units it restores 50.5% against 1.6% for shortest road first, and at 150 units 68.2% against
-7.1%.
+The fair rival is "biggest group first": the same repairs, camps, shuttles and boats, always helping the largest group
+first. ARGUS, which takes the most access per crew unit, restored more stranded streets in 135 of the 200 floods, the
+same in 5 and fewer in 60. It beat the other four in all 200. Its advantage is largest when crews are scarce (over 40
+floods):
 
-**Read this honestly:** the gain comes from *choosing what kind of help to send*. With road repairs alone the planner
-barely beats the simple rules (1.8% against 1.7%); medical camps and shuttles do the work, and the baselines are not
-allowed to use them. Road-only repair also leaves slightly fewer isolated neighbourhoods (2.01 against 2.04). Times
-are capped at 60 minutes, and the cost of each action is our assumption. Run it with
-`python src/resilience/benchmark.py`; results are in [snapshot/benchmark.json](snapshot/benchmark.json).
+| Crew budget | 20 | 40 | 60 | 100 | 150 |
+| --- | --- | --- | --- | --- | --- |
+| shortest road first | 1.6% | 1.8% | 2.1% | 3.6% | 7.1% |
+| biggest group first | 12.1% | 36.8% | 57.9% | 72.1% | 72.5% |
+| **ARGUS** | **48.8%** | **63.6%** | **69.2%** | **72.2%** | **72.3%** |
+
+**Read this honestly:** most of the gain comes from *choosing what kind of help to send*. With road repairs alone the
+planner restores 3.6%. With plenty of crews, the simpler "biggest group first" rule does as well. Times are capped at
+60 minutes and the cost of each action is our assumption. Run it with `python src/resilience/benchmark.py`; results are
+in [snapshot/benchmark.json](snapshot/benchmark.json).
 
 ## How it works
 
@@ -160,6 +205,10 @@ are capped at 60 minutes, and the cost of each action is our assumption. Run it 
   9 m at the bottom.
 * **Walking.** Tobler's hiking function on the OpenStreetMap paths, bridges excluded. It runs in the browser.
 * **Repair order.** Repeatedly take the whole repair route that brings back the most villages per metre of work.
+* **Missing paths and loudspeakers.** Try each short new link (up to 250 m, not too steep) or speaker site and keep
+  the one that helps the most spots, one at a time. Candidates for a survey on foot, not designs.
+* **Radio and sound.** A hand-written subset of the Meshtastic protocol over Web Bluetooth; the five digits as audio
+  tones with the Web Audio API.
 * **City travel.** Dijkstra shortest times over walking, bus and metro links; emergency vehicles drive on open roads.
 * **Offline.** A service worker caches the page and its data.
 
@@ -175,6 +224,7 @@ hardware), alerts in several languages and photo reports read by a vision model.
 | Elevation, tiles N18E073, N27E085, N28E085 | SRTM via [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) | Public domain (NASA / USGS) |
 | Times and reported damage of the 26 August 2026 flood | The sources linked above | Cited facts |
 | Pune flood scenarios, mesh phone positions, shelters | Made by us | Synthetic |
+| Optional: your own GTFS feed or destination list | Supplied by the user | Check the feed's licence |
 
 `snapshot/pune.json.gz` and `static/data/valley.json` are derived from OpenStreetMap and are also under the ODbL.
 No real personal data is used.
@@ -186,7 +236,7 @@ No real personal data is used.
 * Walking in Pune is 4.8 km/h, or 2.8 km/h with reduced mobility. Bus 18 km/h with a 6 minute wait, metro 33 km/h
   with 4, shuttle 20 km/h with 5.
 * In Pune, reopening 100 m of shallow flooded road costs 1 crew unit, more when deeper; a medical camp costs 5; a
-  shuttle costs 2 plus 0.5 per km. Bridge deck clearance is 10 m on major roads, 8 m otherwise.
+  shuttle costs 2 plus 0.5 per km; a boat team costs 4 plus 0.5 per 100 m of crossing. Bridge deck clearance is 10 m on major roads, 8 m otherwise.
 
 ## Limitations
 
@@ -196,14 +246,18 @@ No real personal data is used.
 * The model loses 12 bridges and 23 km of road against reports of at least 19 and about 40 km, so it is likely to
   understate the damage.
 * A silent gauge can also be a fault. The alarm should ask people to get ready and confirm upstream. False alarm rate
-  is not measured.
+  is not measured. ARGUS has no live feed from any river gauge; the alarm on the page is a replay or a practice.
+* The radio link has been tested against a simulated radio only, not real hardware. Range depends on line of sight.
+* Proposed footpaths and loudspeaker sites come from 30 m heights, which cannot see cliffs or buildings.
 * The 09:15 text was not the only warning that day; some people heard earlier by phone. The baseline does not count
   those.
-* 26 of the 376 spots in the water's path have no mapped path out. The 30 m heights show no mapped flooding at
+* 26 of the 379 spots in the water's path have no mapped path out. The 30 m heights show no mapped flooding at
   Syabrubesi, which is wrong in such a narrow gorge. OpenStreetMap is incomplete in places.
 * Spots are mapped path points, not a count of people.
 * The five-digit code is not signed: a false code would be believed. It should only be issued on trusted channels.
-* City travel times have no congestion or crowding. The night profile is a lighting proxy, not a measure of safety.
+* City travel times have no congestion, and crowding is counted in street corners, not people. The night profile is a
+  lighting proxy, not a measure of safety: 96.9% of street length has no lighting tag in OpenStreetMap.
+* Another city can be built but only Pune has been tested.
 * The vision model can be wrong; a person should check a report before a road is closed.
 * The Nepali text has not been checked by a native speaker.
 
@@ -211,7 +265,9 @@ No real personal data is used.
 
 NumPy and SciPy (BSD), Requests (Apache 2.0), pytest (MIT). Optional: Ollama (MIT) with Qwen2.5-VL 3B (check the
 model's licence terms before wider use). Hosted build only: Pyodide 314.0.8 (MPL 2.0) with its NumPy and SciPy,
-from the jsDelivr CDN, and GitHub Pages. Maps are drawn with plain canvas:
+from the jsDelivr CDN, and GitHub Pages. Browser features: service worker, Web Bluetooth, Web Audio and speech
+synthesis. The radio link follows the [Meshtastic protobuf definitions](https://github.com/meshtastic/protobufs)
+with our own small encoder; no Meshtastic code is included. Maps are drawn with plain canvas:
 no tile server and no JavaScript library. Mesh alerts use the ARGUS Bitchat client in this repository.
 
 AI coding assistance was used to build this prototype.
