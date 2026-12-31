@@ -18,7 +18,7 @@ const TEXT = {
     practising: "Practice: a pretend watcher up-river, no radio.",
     waiting: "Waiting to hear the river watcher.", heardAgo: (s) => `River watcher heard ${s} s ago. All quiet.`,
     silentNow: "The river watcher went silent.", watching: (time) => `Sent "river OK" at ${time}. Keep this screen on.`,
-    silenceHead: "The river watcher went silent", silenceNote: "This can be a flood or a flat battery. Go up first, then check: call 100.",
+    silenceHead: "The river watcher went silent", silenceNote: "This can be a flood or a flat battery. Stay away from the river and call 100 to check.",
     radio: "Warning received by radio", byRadio: "Send by radio", sentRadio: "Sent by radio.", drill: "practice",
     tabNext: "Prepare", nextTitle: "What to build before the next flood",
     lOut: "can walk out in time", lStuck: "cannot", lNew: "new path to survey", lHorn: "loudspeaker and its reach",
@@ -40,7 +40,7 @@ const TEXT = {
     liveTag: "Live warning, sent by a person and not checked.", endLive: "Back to the 26 August replay",
     linked: "Warning received by message", typed: "Warning code entered",
     liveNote: "Sent by a person, not checked. A code carries a time but no date. Move first, then confirm: call 100.",
-    oldNote: "This code is not from the last 3 hours. Shown as it would have played then.",
+    oldTag: "An old warning. Nothing is counting down.",
     leaveBy: (time) => `Leave now. The latest you could start is ${time}.`,
     who: "Who is walking?", adult: "Adult", older: "Older person", helping: "Carrying someone",
     card: "Print a village card: for people with no phone",
@@ -63,7 +63,7 @@ const TEXT = {
     introWhen: "Worked example: 26 August 2026 · Trishuli valley, Nepal",
     introHead: "When floods cut the roads, who can still reach a hospital?",
     introBody: "ARGUS shows people their way out, and shows the city what to repair first. It runs on an ordinary phone and keeps working when the internet is gone. Two worked examples: a Nepal valley for the public, and Pune for a city team.",
-    n1: "25 min", n1b: "of warning at Betrawati instead of 5, if river gauges fed this app (not built yet)",
+    n1: "644 → 299", n1b: "junctions in central Pune with no way to hospital at +8 m, once our repair plan is carried out, in our model", cityMain: "Pune city control room (SC-1) ↗",
     n2: "87%", n2b: "of spots in the water's path could walk out instead of 52%, in our model",
     n3: "5 digits", n3b: "carry a whole warning: a sound, a shout, the radio or one SMS",
     introPlay: "▶ Watch what happened",
@@ -84,7 +84,7 @@ const TEXT = {
     notYet: (t) => `No warning yet at ${t}`, notYetSub: (t) => `In this replay the alarm is raised at ${t}.`,
     dips: "The path goes down before it climbs. Do not turn back to the river.",
     reported: "Someone reported a broken road on this way (not checked). Look before you cross; if it is gone, climb straight up.",
-    oldHead: "Old warning. Check before acting.", oldRule: "This link carries a time from hours ago or another day. Ask who sent it, or call 100.",
+    oldHead: "Old warning. Check before acting.", oldRule: "This warning carries a time from hours ago or another day. Ask who sent it, or call 100.",
     silenceAct: "Get ready. Move away from the river.",
     warnAway: "Flood warning: keep away from the river", warnAwayRule: "The model shows no water at your spot, but it can be wrong. If you are near the river, climb now.",
     drillNote: "PRACTICE only. No flood, and nothing was sent.",
@@ -130,7 +130,7 @@ const TEXT = {
     practising: "अभ्यास: नदीमाथि नक्कली पहरेदार, रेडियो छैन।",
     waiting: "नदी पहरेदारको संकेत पर्खँदै।", heardAgo: (s) => `${s} सेकेन्ड अघि पहरेदार सुनियो। सबै शान्त।`,
     silentNow: "नदी पहरेदार चुप भयो।", watching: (time) => `${time} मा "नदी ठीक" पठाइयो। स्क्रिन खुला राख्नुहोस्।`,
-    silenceHead: "नदी पहरेदार चुप भयो", silenceNote: "यो बाढी वा सकिएको ब्याट्री हुन सक्छ। पहिले माथि जानुहोस्, अनि १०० मा सोध्नुहोस्।",
+    silenceHead: "नदी पहरेदार चुप भयो", silenceNote: "यो बाढी वा सकिएको ब्याट्री हुन सक्छ। खोलाबाट टाढा रहनुहोस्, र पक्का गर्न १०० मा फोन गर्नुहोस्।",
     radio: "रेडियोबाट चेतावनी आयो", byRadio: "रेडियोबाट पठाउनुहोस्", sentRadio: "रेडियोबाट पठाइयो।", drill: "अभ्यास",
     tabNext: "तयारी", nextTitle: "अर्को बाढीअघि के बनाउने",
     lOut: "समयमै निस्कन सक्छ", lStuck: "सक्दैन", lNew: "सर्वे गर्नुपर्ने नयाँ बाटो", lHorn: "लाउडस्पिकर र पहुँच",
@@ -152,7 +152,7 @@ const TEXT = {
     liveTag: "प्रत्यक्ष चेतावनी, व्यक्तिले पठाएको, जाँच नगरिएको।", endLive: "२६ अगस्टको रिप्लेमा फर्कनुहोस्",
     linked: "सन्देशबाट चेतावनी आयो", typed: "चेतावनी कोड हालियो",
     liveNote: "व्यक्तिले पठाएको, जाँच नगरिएको। कोडमा समय हुन्छ, मिति हुँदैन। पहिले सर्नुहोस्, अनि १०० मा सोध्नुहोस्।",
-    oldNote: "यो कोड पछिल्लो ३ घण्टाको होइन। त्यतिबेलाको जस्तै देखाइएको छ।",
+    oldTag: "पुरानो चेतावनी। कुनै उल्टो गन्ती चलिरहेको छैन।",
     leaveBy: (time) => `अहिले नै निस्कनुहोस्। ढिलोमा ${time} सम्म मात्र।`,
     who: "को हिँड्दै छ?", adult: "वयस्क", older: "वृद्ध", helping: "कसैलाई बोकेर",
     card: "गाउँको पर्चा छाप्नुहोस्: फोन नहुनेका लागि",
@@ -175,7 +175,7 @@ const TEXT = {
     introWhen: "उदाहरण: २६ अगस्ट २०२६ · त्रिशूली उपत्यका, नेपाल",
     introHead: "बाढीले सडक काट्दा को अझै अस्पताल पुग्न सक्छ?",
     introBody: "ARGUS ले मान्छेलाई निस्कने बाटो र सहरलाई पहिले के मर्मत गर्ने भन्ने देखाउँछ। साधारण फोनमा चल्छ, इन्टरनेट नहुँदा पनि। दुई उदाहरण: आम मान्छेका लागि नेपालको उपत्यका, सहरको टोलीका लागि पुणे।",
-    n1: "२५ मिनेट", n1b: "बेत्रावतीमा ५ मिनेटको सट्टा चेतावनीको समय, यदि नदी मापकको डाटा यो एपमा आएमा (अझै बनेको छैन)",
+    n1: "६४४ → २९९", n1b: "पुणेका चोकहरू अस्पताल पुग्ने बाटोविहीन, हाम्रो मर्मत योजना अघि र पछि (+८ मिटर बाढी, हाम्रो नमूना)", cityMain: "पुणे सहर नियन्त्रण कक्ष (SC-1) ↗",
     n2: "८७%", n2b: "पानीको बाटोमा परेका ठाउँबाट हिँडेर निस्कन सकिने, ५२% को सट्टा, हाम्रो नमूनामा",
     n3: "५ अंक", n3b: "मा पूरै चेतावनी: धुन, कराएर, रेडियो वा एउटा SMS बाट",
     introPlay: "▶ के भएको थियो हेर्नुहोस्",
@@ -196,7 +196,7 @@ const TEXT = {
     notYet: (t) => `${t} मा अझै चेतावनी छैन`, notYetSub: (t) => `यो रिप्लेमा ${t} मा चेतावनी आउँछ।`,
     dips: "बाटो पहिले तल झर्छ, अनि उकालो लाग्छ। खोलातिर नफर्कनुहोस्।",
     reported: "यो बाटोमा सडक भत्किएको खबर छ (जाँच नगरिएको)। तर्नुअघि हेर्नुहोस्; बाटो छैन भने सिधै उकालो चढ्नुहोस्।",
-    oldHead: "पुरानो चेतावनी। कदम चाल्नुअघि पक्का गर्नुहोस्।", oldRule: "यो लिंकको समय धेरै घण्टा अघिको वा अर्कै दिनको हो। कसले पठायो सोध्नुहोस्, वा १०० मा फोन गर्नुहोस्।",
+    oldHead: "पुरानो चेतावनी। कदम चाल्नुअघि पक्का गर्नुहोस्।", oldRule: "यो चेतावनीको समय धेरै घण्टा अघिको वा अर्कै दिनको हो। कसले पठायो सोध्नुहोस्, वा १०० मा फोन गर्नुहोस्।",
     silenceAct: "तयार हुनुहोस्। खोलाबाट टाढा सर्नुहोस्।",
     warnAway: "बाढीको चेतावनी: खोलाबाट टाढा रहनुहोस्", warnAwayRule: "नमूनामा तपाईंको ठाउँमा पानी देखिँदैन, तर नमूना गलत हुन सक्छ। खोला नजिक हुनुहुन्छ भने अहिले नै उकालो चढ्नुहोस्।",
     drillNote: "अभ्यास मात्र। बाढी आएको होइन, केही पठाइएको छैन।",
@@ -246,7 +246,7 @@ const PLACES = [
 
 let lang = localStorage.getItem("lang") || (navigator.language.startsWith("ne") ? "ne" : "en");
 let D, pix, G;                                     // data, raster pixels, walking graph
-const state = { tab: "safe", clock: 535, size: 1, origin: 0, release: 515, spot: null, chip: "betrawati", plan: "pFlood", live: false, pace: 1, radius: 300 };
+const state = { tab: "safe", clock: 535, size: 1, origin: 0, release: 515, spot: null, chip: "betrawati", plan: "pFlood", live: false, pace: 1, radius: 300, doubt: null };
 
 const tx = () => TEXT[lang];
 const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(Math.floor(m % 60)).padStart(2, "0")}`;
@@ -627,6 +627,13 @@ function panelSafe() {
     $("#when").textContent = t.notYetSub(hhmm(D.clock.argus));
     $("#walk").textContent = $("#leave").textContent = $("#rule").textContent = "";
   }
+  if (state.doubt && (v.kind === "go" || v.kind === "near")) {
+    box.className = "near";
+    $("#head").textContent = state.doubt === "old" ? t.oldHead : t.silenceAct;
+    $("#when").textContent = $("#leave").textContent = "";
+    $("#walk").textContent = walkText(v);
+    $("#rule").textContent = state.doubt === "old" ? t.oldRule : t.silenceNote;
+  }
   const code = encode();
   $("#digits").innerHTML = [...code].map((d) => `<b>${d}</b>`).join("");
   $("#codeMeaning").textContent = t.meaning(hhmm(Math.floor(state.release / 5) * 5), t.origins[state.origin], t.sizes[state.size]);
@@ -658,11 +665,11 @@ function render() {
   else if (state.tab === "after") Reconnect.panel();
   else if (state.tab === "story") panelStory();
   else if (state.tab === "next") panelNext();
-  $("#replay").classList.toggle("live", state.live);
+  $("#replay").classList.toggle("live", state.live || state.doubt === "old");
   $("#legend").hidden = state.tab === "next" || state.tab === "after";
   $("#legendAfter").hidden = state.tab !== "after";
   $("#legendNext").hidden = state.tab !== "next";
-  $("#replay .tag").textContent = state.live ? t.liveTag : t.replayTag;
+  $("#replay .tag").textContent = state.doubt === "old" ? t.oldTag : state.live ? t.liveTag : t.replayTag;
   draw();
   $("#net").textContent = navigator.onLine ? t.online : t.offline;
   $("#net").classList.toggle("off", !navigator.onLine);
@@ -791,6 +798,7 @@ const minuteNow = () => { const d = new Date(); return d.getHours() * 60 + d.get
 /* minutes since a code's time of day; a sender's clock a few minutes ahead still counts as now */
 const codeAge = () => (minuteNow() - state.release + 1450) % 1440 - 10;
 const report = { origin: null, size: 1 };
+const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 
 function openReport() {
   const t = tx();
@@ -813,13 +821,13 @@ function makeWarning() {
 
 /* A message with a link that opens straight on the reader's own way out. */
 function shareWarning() {
-  const code = encode(), text = `${TEXT.ne.warnMsg(code)} ${TEXT.en.warnMsg(code)} ${location.origin}${location.pathname}?w=${code}`;
+  const code = encode(), text = `${TEXT.ne.warnMsg(code)} ${TEXT.en.warnMsg(code)} ${location.origin}${location.pathname}?w=${code}&d=${dayOf(Date.now() - codeAge() * 60000)}`;
   if (navigator.share) navigator.share({ text }).catch(() => {});
   else location.href = "sms:?&body=" + encodeURIComponent(text);
 }
 
 function endLive() {
-  Object.assign(state, { release: D.clock.release, origin: 0, size: 1, clock: D.clock.argus, live: false });
+  Object.assign(state, { release: D.clock.release, origin: 0, size: 1, clock: D.clock.argus, live: false, doubt: null });
   setTab(state.tab);
 }
 
@@ -1032,34 +1040,26 @@ function startSiren() {
 /* A warning has arrived: say what it means for this spot, and only sound the siren if the water comes here.
    A phone that heard it plays it once more for the next house, then sounds its own siren. */
 const passed = new Set();
-function receive(code, how, before = null) {
-  if (!apply(code)) return;
+function receive(code, how, before = null, sent) {
+  if (!apply(code, sent)) return;
+  if (how === "silence") { state.doubt = "silent"; render(); }
   const t = tx(), v = judge(), box = $("#alarm"), danger = v.kind === "go" || v.kind === "near";
-  const old = !state.live;
-  box.className = v.kind === "go" ? "go" : v.kind === "near" ? "near" : "ok";
+  const stale = state.doubt === "old";              // an old warning gets no siren, no countdown and is not passed on
+  box.className = stale || how === "silence" || !danger ? "near" : v.kind;
   $("#alarm .from").textContent = t[how === "silence" ? "silenceHead" : how];
   $("#alarmHead").textContent = $("#head").textContent;
   $("#alarmWhen").textContent = $("#when").textContent;
   $("#alarmWalk").textContent = $("#walk").textContent || $("#rule").textContent;
-  $("#alarmNote").textContent = how === "silence" ? t.silenceNote : old ? t.oldNote : t.liveNote;
-  if (!danger) {
-    box.className = "near";
+  $("#alarmNote").textContent = how === "silence" ? t.silenceNote : t.liveNote;
+  if (stale) {
+    $("#alarmHead").textContent = t.oldHead;
+    $("#alarmWhen").textContent = "";
+    $("#alarmWalk").textContent = t.oldRule;
+  } else if (!danger) {
     $("#alarmHead").textContent = t.warnAway;
     $("#alarmWhen").textContent = "";
     $("#alarmWalk").textContent = t.warnAwayRule;
   }
-  /* a silent watcher may be a flat battery, and an old link may be an old flood: neither is an order to run */
-  if (danger && how === "silence") {
-    $("#alarmHead").textContent = t.silenceAct;
-    $("#alarmWhen").textContent = "";
-  }
-  if (old && how === "linked") {
-    box.className = "near";
-    $("#alarmHead").textContent = t.oldHead;
-    $("#alarmWhen").textContent = "";
-    $("#alarmWalk").textContent = t.oldRule;
-  }
-  const stale = old && how === "linked";            // no siren plays for an old link, so nothing to stop or pass on
   $("#alarmRelay").hidden = !!before || stale;
   $("#alarmStop").hidden = stale;
   $("#alarmNote").hidden = stale;
@@ -1068,9 +1068,10 @@ function receive(code, how, before = null) {
     $("#alarmNote").textContent = t.drillNote;
   }
   if (!box.open) box.showModal();
-  if (how === "heard" && !passed.has(code)) watch.radio?.send(`ARGUS FLOOD ${code} move uphill now`).catch(() => {});   // shouting distance -> kilometres
+  if (stale) stopSiren();                           // one may still be sounding, and its button is now hidden
+  if (how === "heard" && !stale && !passed.has(code)) watch.radio?.send(`ARGUS FLOOD ${code} move uphill now`).catch(() => {});   // shouting distance -> kilometres
   const sound = () => { if (box.open) startSiren(); };
-  if ((how === "heard" || how === "radio") && $("#pass").checked && !passed.has(code)) {
+  if ((how === "heard" || how === "radio") && !stale && $("#pass").checked && !passed.has(code)) {
     passed.add(code);
     setTimeout(() => (box.open ? broadcast(sound) : null), 600 + Math.random() * 2400);   // so neighbours do not all speak at once
   } else if (!stale) sound();
@@ -1078,14 +1079,16 @@ function receive(code, how, before = null) {
 }
 
 /* A code, typed, tapped or heard, sets the flood this phone works from. */
-function apply(code) {
+function apply(code, sent) {
   const got = decode(code);
   $("#codeErr").textContent = got ? "" : tx().codeErr;
   if (!got) return false;
   Object.assign(state, got);
-  /* A code from the last three hours runs on the phone's clock; an older one stays on the replay clock. */
+  /* A code from the last three hours runs on the phone's clock; anything else is old and stays still.
+     A code has no date, so a shared link carries it: another day's link, or one without a date, is old. */
   const age = codeAge();
-  state.live = age < 180;
+  state.live = age < 180 && (sent === undefined || sent === dayOf(Date.now() - age * 60000));
+  state.doubt = state.live ? null : "old";
   state.clock = state.live ? state.release + Math.max(0, age) : Math.max(state.release, Math.min(state.clock, state.release + 115));
   play(false); setTab("safe");
   return true;
@@ -1343,8 +1346,8 @@ async function start() {
   language();
   setTab("safe");
   wireIntro();
-  const linked = new URLSearchParams(location.search).get("w");
-  if (linked) receive(linked, "linked");
+  const query = new URLSearchParams(location.search), linked = query.get("w");
+  if (linked) receive(linked, "linked", null, query.get("d") || "");
   const reported = new URLSearchParams(location.search).get("r");
   if (reported) Reconnect.receive(reported);
   /* The city control room needs the Python planner: a local server, or the browser build. */

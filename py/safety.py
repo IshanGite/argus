@@ -146,7 +146,8 @@ SMALL_CHILDREN = re.compile(r"pre.?school|play.?(school|group)|day.?care|nursery
 def shelters(city: City, level: float) -> list[dict]:
     """Schools on ground high enough to use as relief posts (an assumption, not an official list)."""
     return [f for f in city.facilities
-            if f["kind"] == "school" and not SMALL_CHILDREN.search(f["name"]) and city.node_flood[f["node"]] + 0.3 > level + SHELTER_MARGIN_M]
+            if f["kind"] == "school" and not f["name"].startswith("Unnamed")   # nobody can be sent to a school with no name
+            and not SMALL_CHILDREN.search(f["name"]) and city.node_flood[f["node"]] + 0.3 > level + SHELTER_MARGIN_M]
 
 
 # ---------------------------------------------------------------------- SOS over the mesh
