@@ -444,7 +444,7 @@ function comparison(res) {
   }
   if (res.bench) {
     const b = res.bench, v = b.versus;
-    box.append(el("p", `Tested on ${b.floods} random floods: ARGUS reconnected ${b.argus}% of stranded streets, “biggest group first” ${b.biggest}%. ARGUS did better in ${v.better}, the same in ${v.equal}, worse in ${v.worse}: it buys the most access per crew unit, so on some floods the simple rule wins.`, "say"));
+    box.append(el("p", `Tested on ${b.floods} random floods: ARGUS restored quick access to ${b.argus}% of the streets each flood cut off or made 5+ minutes slower, “biggest group first” ${b.biggest}%. ARGUS did better in ${v.better}, the same in ${v.equal}, worse in ${v.worse}: it buys the most access per crew unit, so on some floods the simple rule wins.`, "say"));
   }
   const waiting = c.biggest ? "" : " Two more baselines are still being computed.";
   box.append(bars, el("p", `“Biggest group first” has the same camps, shuttles and boats; shortest and random only repair roads. Where a simple rule does better on a row, the table shows it.${waiting}`, "fine"));

@@ -62,7 +62,7 @@ camera -> detectors (../ai-surveillance) -> events.db -> cameras.py -> flood pla
 | Smoke | Flags the place for a person to check. No road is closed |
 | A fall | Asks for help, with the time to the nearest hospital or "send a boat" |
 | People gathered and waiting | Says how many, and whether they can reach care now and after the recovery plan |
-| A fight or violence | Marks the street as unsafe |
+| A fight or violence | Sends responders a message to keep people off the street. No road is closed and no route changes |
 | (no flood detector exists) | Water comes from a photo read by a local vision model (`--frame`), or is simulated |
 | Phone use, smoking, an object left behind | Ignores it |
 
@@ -182,12 +182,13 @@ arrives, starting 5 minutes after the warning. The baseline is the 09:15 mass te
 | Average minutes to hospital | 17 | 20 | 20 | **17** |
 | Schools, police and health posts off the road | 0 | 8 | 8 | **4** |
 
-A second baseline, shortest jobs first, keeps 23 villages.
+"Nearest first" restores nothing here. The stronger simple rule, shortest jobs first, keeps 23 villages against 25.
 
 ### Recovery, central Pune (crew budget 60)
 
-The figures the control room shows. "Slowed streets" are the junctions the flood cut or made 5 or more minutes slower
-to hospital; every row times the same set.
+The figures the control room shows for its two presets; the +11 m preset also suspends the metro. "Slowed streets" are
+the junctions that can still reach a hospital in the flood but take at least a minute longer. Cut-off junctions are
+counted in their own column, and every row times the same set.
 
 | River rise | | Dry streets reaching a hospital | Junctions with no way to hospital | Areas badly affected | Minutes to hospital, slowed streets |
 | --- | --- | --- | --- | --- | --- |
@@ -196,13 +197,13 @@ to hospital; every row times the same set.
 | +8 m | road repairs only | 98.9% | 554 | 7 | |
 | +8 m | biggest group first | 99.4% | 324 | 4 | |
 | +8 m | **ARGUS** | **99.4%** | **299** | **4** | **16.4** |
-| +11 m | no recovery | 98.4% | 786 | 11 | 24.9 |
-| +11 m | shortest road first | 98.4% | 781 | 10 | |
-| +11 m | road repairs only | 98.9% | 553 | 10 | |
-| +11 m | biggest group first | 99.1% | **459** | 9 | |
-| +11 m | **ARGUS** | **99.0%** | 509 | **8** | **18.6** |
+| +11 m, no metro | no recovery | 98.4% | 786 | 11 | 29.3 |
+| +11 m, no metro | shortest road first | 98.4% | 781 | 10 | |
+| +11 m, no metro | road repairs only | 98.9% | 553 | 10 | |
+| +11 m, no metro | biggest group first | 99.1% | **435** | 9 | |
+| +11 m, no metro | **ARGUS** | **98.9%** | 550 | **8** | **19.6** |
 
-On a normal day the same streets are 16.3 minutes (+8 m) and 18.2 minutes (+11 m) from hospital. Against "biggest group
+On a normal day the same streets are 16.3 minutes (+8 m) and 21.2 minutes (+11 m, no metro) from hospital. Against "biggest group
 first" these two scenarios are mixed: ARGUS does slightly better at +8 m and leaves more junctions stranded at +11 m,
 which is why the test below runs 200 floods. No neighbourhood is dry and cut off in either scenario; 2 are under water
 at +8 m and 3 at +11 m, which no repair can fix. They need boats.
