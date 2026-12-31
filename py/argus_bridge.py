@@ -72,10 +72,17 @@ def analyse(image: bytes | None, note: str = "") -> dict:
     return classify_text(note)
 
 
+_clients: dict = {}
+
+
 def alert(finding: dict, lat: float, lon: float) -> str:
-    """Broadcast over the Bitchat mesh if a phone is configured, else report the text."""
-    message = (f"[FLOOD] Road blocked near {finding.get('road') or 'reported point'} "
-               f"({lat:.4f},{lon:.4f}). {finding['description']}")
+    """Tell responders that a road is blocked."""
+    return broadcast(f"[FLOOD] Road blocked near {finding.get('road') or 'reported point'} "
+                     f"({lat:.4f},{lon:.4f}). {finding['description']}")
+
+
+def broadcast(message: str) -> str:
+    """Send over the Bitchat mesh if a phone is configured, else report the text."""
     ip = os.environ.get("BITCHAT_IP")
     if not ip:
         return f"Not sent (no mesh phone configured). Message ready: {message}"
@@ -84,7 +91,10 @@ def alert(finding: dict, lat: float, lon: float) -> str:
         from core.bitchat import BitchatAlertClient
     except ImportError as exc:
         return f"Not sent (ARGUS mesh dependencies missing: {exc.name}). Message ready: {message}"
-    client = BitchatAlertClient(ip=ip, port=int(os.environ.get("BITCHAT_PORT", 8765)))
+    where = (ip, int(os.environ.get("BITCHAT_PORT", 8765)))
+    client = _clients.get(where)        # each client owns a sender thread, so keep one per phone
+    if client is None:
+        client = _clients[where] = BitchatAlertClient(ip=where[0], port=where[1])
     if not client.check_connection():
         return f"Not sent (mesh phone unreachable). Message ready: {message}"
     client.send_scene(message)
