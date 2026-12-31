@@ -69,9 +69,9 @@ h3{font-size:11px;font-weight:600;color:var(--ink3);margin:18px 0 7px;padding-to
 h3:first-child{margin-top:0;padding-top:0;border-top:0}
 .say{padding:4px 16px 14px;color:var(--ink2);max-width:46ch}
 .tele{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.tele div{padding:8px 10px 9px 16px;border-right:1px solid var(--line);min-width:0}
+.tele div{display:flex;flex-direction:column;justify-content:space-between;padding:8px 10px 9px 16px;border-right:1px solid var(--line);min-width:0}
 .tele div:last-child{border-right:0}
-.tele span{display:block;font-size:11px;color:var(--ink3);white-space:nowrap}
+.tele span{display:block;font-size:11px;line-height:1.25;color:var(--ink3)}
 .tele b{font-size:25px;font-weight:700;color:var(--white);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .tele b small{font-size:12px;color:var(--ink3);font-weight:400;margin-left:2px}
 .tele b.bad,.bad{color:var(--ember)}
@@ -198,15 +198,26 @@ a.box{display:inline-block;text-decoration:none;font-size:13px}
 #toast{position:fixed;left:16px;bottom:64px;z-index:20;max-width:560px;background:var(--raised);border:1px solid var(--axis);padding:10px 14px;opacity:0;pointer-events:none;transition:opacity .25s}
 #toast.show{opacity:1}
 
-@media (max-width:1280px){.sub,.credit{display:none}.big{width:172px}.big b{font-size:44px;min-width:86px}#presets{display:none}}
+@media (max-width:1280px){.credit{display:none}.big{width:172px}.big b{font-size:44px;min-width:86px}.ratebar span{display:none}}
+@media (max-width:1100px){.sub{display:none}}
 @media (max-width:760px){
+  #top .sub{display:block;font-size:11px;padding:0}
   html,body{overflow:auto}
   body{display:block}
-  #top{height:40px;overflow-x:auto}
+  #top{flex-wrap:wrap;height:auto}
+  #top .brand{padding:9px 6px 9px 12px}
+  #top .public{margin-left:auto}
+  #desks{order:1;width:100%;border-left:0;border-top:1px solid var(--line)}
+  .tele div{padding-left:10px}
+  #desks button{flex:1;padding:8px 2px;white-space:normal;font-size:12px;line-height:1.2}
+  #desks button i{display:none}
   .net{display:none}
-  #clock{height:72px}
-  .opts,#play{display:none}
-  .big{width:120px}
+  #clock{height:auto;flex-wrap:wrap}
+  .track{height:72px}
+  .opts{width:100%;border-left:0;border-top:1px solid var(--line);align-items:stretch;padding:8px 12px}
+  #presets button{flex:1;padding:10px 2px;font-size:13px}
+  .ratebar{display:none}
+  .big{width:110px}
   .big b{font-size:32px;min-width:58px}
   main{display:block}
   #stage{height:46vh}
@@ -217,6 +228,14 @@ a.box{display:inline-block;text-decoration:none;font-size:13px}
   .landnav span,.landnav i{display:none}
   .landnav button{justify-content:center;padding:0}
 }
+.who{padding:0 16px}
+.who .field{margin-top:0}
+#status{right:16px}
+#status b,#status span{display:table;background:#000d;padding:0 6px;margin-left:-6px}
+.grid.result th:last-child,.grid.result td:last-child{background:var(--sel);color:var(--white);font-weight:700}
+.grid.result td:first-child{white-space:normal}
+#compare .grid th,#compare .grid td{padding-left:6px;padding-right:6px}
+#compare .grid td:first-child,#compare .grid th:first-child{padding-left:16px}
 @media (prefers-reduced-motion:reduce){#tapeRun{animation:none}.desk{animation:none}}
 #top .public{color:var(--ink2);text-decoration:none;border-bottom:1px solid var(--line);font-size:13px;white-space:nowrap;align-self:center;margin-left:14px}
 #top .public{margin-right:14px}

@@ -11,10 +11,10 @@ const LEVEL_MAX = 12;
 const map = $("#map"), fx = $("#fx"), ctx = map.getContext("2d"), fxc = fx.getContext("2d");
 const roadLayer = document.createElement("canvas"), beforeLayer = document.createElement("canvas"), waterLayer = document.createElement("canvas");
 
-let base, X, Y, U, V, MAJOR, BRIDGE, UNLIT, THRESH, NODE_FLOOD, GRID, LENGTH, KM_AT;
+let base, X, Y, U, V, MAJOR, BRIDGE, UNLIT, LIT, THRESH, NODE_FLOOD, GRID, LENGTH, KM_AT;
 let W = 800, H = 600, DPR = 1, dirty = true, paintedLevel = -1, lastFrame = 0;
 const view = { x: 0, y: 0, k: 0.1 };
-const S = { desk: "flood", level: 0, rate: 0.5, profile: "resident", damaged: new Set(), metroOff: false, busOff: false,
+const S = { desk: "flood", level: 0, rate: 0.5, profile: "resident", damaged: new Set(), routesOff: new Set(), metroOff: false, busOff: false,
             assess: null, online: true, warnings: {} };
 const desks = {};                // name -> { enter, leave, changed, reset, colour, paint, draw, click, legend }
 
@@ -57,11 +57,11 @@ function warningsFor(profile) {
 
 /* ---------- scenario ---------- */
 function payload() {
-  const closed_routes = base.routes.filter((r) => (S.metroOff && r.mode === "metro") || (S.busOff && r.mode === "bus")).map((r) => r.name);
+  const closed_routes = base.routes.filter((r) => (S.metroOff && r.mode === "metro") || (S.busOff && r.mode === "bus") || S.routesOff.has(r.name)).map((r) => r.name);
   return { water_level: S.level, closed_edges: [...S.damaged], closed_routes, profile: S.profile };
 }
 const scenarioKey = () => JSON.stringify(payload());
-const broken = () => S.level > 0 || S.damaged.size > 0 || S.metroOff || S.busOff;
+const broken = () => S.level > 0 || S.damaged.size > 0 || S.metroOff || S.busOff || S.routesOff.size > 0;
 function unpack(result) {
   result.minutes = decode(result.node_minutes, Uint8Array);
   result.normal = decode(result.normal_minutes, Uint8Array);
@@ -95,12 +95,13 @@ function headline(main, sub) {
     const own = desks[S.desk]?.status?.();
     const m = S.assess?.metrics;
     if (own) [main, sub, bad] = own;
-    else if (!broken()) { main = "A dry day"; sub = "Raise the river on the strip above, or press space."; }
+    else if (!broken()) { main = "A dry day"; sub = "Tap Severe above to flood the city."; }
     else if (!m) { main = S.level ? `River ${S.level.toFixed(1)} m above normal` : "Network damaged"; sub = S.online ? "Working out who is cut off" : "Offline: water and closed roads are drawn on this device."; }
     else {
-      main = m.isolated ? `${m.isolated} ${m.isolated > 1 ? "areas" : "area"} cut off` : m.affected ? `${m.affected} ${m.affected > 1 ? "areas" : "area"} affected` : "Every area can still reach care";
+      main = m.affected ? `${m.affected} ${m.affected > 1 ? "areas" : "area"} hit` : "Every area can still reach care";
       bad = m.affected > 0;
-      sub = `${m.closed_km} km of road closed · ${m.bridges_closed} bridge ${m.bridges_closed === 1 ? "crossing" : "crossings"} shut · ${m.within30}% within 30 min of hospital`;
+      sub = [m.isolated && `${m.isolated} cut off`, m.submerged_areas && `${m.submerged_areas} under water`,
+        `${m.connected.hospital}% of dry streets still reach a hospital`, `${m.closed_km} km of road closed`].filter(Boolean).join(" · ");
     }
   }
   $("#statusMain").textContent = main; $("#statusSub").textContent = sub || "";
@@ -165,10 +166,10 @@ function drawScrub() {
     const passed = S.level >= at, colour = p.cut_at !== null ? C.critical : C.ember;
     sc.fillStyle = colour; sc.globalAlpha = passed ? 1 : 0.55; sc.fillRect(x(at) - 0.5, 20, 1.5, floor - 20); sc.globalAlpha = 1;
     if (p.cut_at !== null && x(at) - lastLabel > 110) {
-      sc.textAlign = "left"; sc.fillStyle = passed ? "#fff" : "#93a0aa"; sc.fillText(`${p.name} cut off`, Math.min(x(at) + 4, w - 130), 14); lastLabel = x(at);
+      sc.textAlign = "left"; sc.fillStyle = passed ? "#fff" : "#93a0aa"; if (w > 500) sc.fillText(`${p.name} cut off`, Math.min(x(at) + 4, w - 130), 14); lastLabel = x(at);
     }
   }
-  sc.textAlign = "right"; sc.fillStyle = "#93a0aa"; sc.fillText(`${kmClosed(S.level).toFixed(0)} km of road under water`, w - pad, floor - 6);
+  sc.textAlign = "right"; sc.fillStyle = "#93a0aa"; if (w > 500) sc.fillText(`${kmClosed(S.level).toFixed(0)} km of road under water`, w - pad, floor - 6);
   sc.fillStyle = "#fff"; sc.fillRect(x(S.level) - 1, 4, 2, floor - 4);
   sc.fillRect(x(S.level) - 4, 4, 8, 3);
   scrub.setAttribute("aria-valuenow", S.level);
@@ -405,7 +406,7 @@ function tape() {
   items.push([c.junctions.toLocaleString("en-IN"), "street junctions", false], [`${c.facilities.hospital}`, "hospitals", false],
     [`${c.bus_routes + c.metro_routes}`, "bus and metro routes", false]);
   const make = () => items.map(([a, b, bad]) => { const s = el("span"); s.append(el("b", a), bad ? el("em", b) : document.createTextNode(b)); return s; });
-  $("#tapeRun").replaceChildren(...make(), ...make());
+  $("#tapeRun")?.replaceChildren(...make(), ...make());
 }
 
 /* ---------- start ---------- */
@@ -419,7 +420,7 @@ async function start() {
   X = new Float64Array(lat.length); Y = new Float64Array(lat.length);
   for (let i = 0; i < lat.length; i++) [X[i], Y[i]] = toXY(lat[i], lon[i]);
   U = decode(base.u, Uint32Array); V = decode(base.v, Uint32Array);
-  MAJOR = decode(base.major, Uint8Array); BRIDGE = decode(base.bridge, Uint8Array); UNLIT = decode(base.unlit, Uint8Array);
+  MAJOR = decode(base.major, Uint8Array); BRIDGE = decode(base.bridge, Uint8Array); UNLIT = decode(base.unlit, Uint8Array); LIT = decode(base.lit, Uint8Array);
   THRESH = decode(base.threshold, Float32Array); NODE_FLOOD = decode(base.node_flood, Float32Array);
   GRID = decode(base.flood_grid, Uint16Array);
   LENGTH = new Float32Array(U.length);
@@ -432,7 +433,7 @@ async function start() {
   for (const s of Object.values(base.scenarios).sort((a, z) => a.water_level - z.water_level)) {
     const b = el("button", s.label.replace(/\s*\(.*\)/, ""));
     b.title = s.note || s.label;
-    b.onclick = () => { S.damaged = new Set(); toggle("metroOff", "#metroOff", !!s.metro_suspended); setLevel(s.water_level); };
+    b.onclick = () => { S.damaged = new Set(); S.routesOff = new Set(); toggle("metroOff", "#metroOff", !!s.metro_suspended); setLevel(s.water_level); };
     $("#presets").append(b);
   }
   $$("#desks button").forEach((b) => (b.onclick = () => show(b.dataset.desk)));

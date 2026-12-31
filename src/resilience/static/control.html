@@ -13,13 +13,13 @@
 
 <header id="top">
   <button class="brand" id="brand">ARGUS</button>
-  <span class="sub">flood mobility · central Pune</span>
+  <span class="sub">Pune example · for city teams</span>
   <nav id="desks" aria-label="Views">
     <button data-desk="flood"><i>1</i>Flood</button>
     <button data-desk="recover"><i>2</i>Recover</button>
     <button data-desk="warn"><i>3</i>Warn</button>
-    <button data-desk="safe"><i>4</i>Am I safe?</button>
-    <button data-desk="rescue"><i>5</i>SOS &amp; rescue</button>
+    <button data-desk="safe"><i>4</i>Check a street</button>
+    <button data-desk="rescue"><i>5</i>Extra: SOS</button>
   </nav>
   <span id="net" class="net">planner online</span>
   <a class="public" href="./">← Public flood page</a>
@@ -54,24 +54,35 @@
     <section class="desk" data-desk="flood">
       <h2>What breaks</h2>
       <p class="say">Raise the river or damage a road, and see who loses the way to care.</p>
+      <div class="who">
+        <label class="field">Who is travelling<select id="profile"></select></label>
+        <div class="tools"><button id="metroOff">Suspend metro</button><button id="busOff">Suspend buses</button></div>
+      </div>
       <div class="tele">
-        <div><span>reach a hospital</span><b id="mConnected">–</b></div>
-        <div><span>areas affected</span><b id="mAffected">–</b></div>
-        <div><span>minutes to hospital</span><b id="mClosed">–</b></div>
+        <div><span>streets reaching a hospital</span><b id="mConnected">–</b></div>
+        <div><span>areas hit</span><b id="mAffected">–</b></div>
+        <div><span>minutes, slowed streets</span><b id="mClosed">–</b></div>
       </div>
       <div class="scroll">
         <h3>Areas at risk</h3>
         <ul id="places" class="rows"></ul>
+        <div id="crowdBox" hidden>
+          <h3>Where trips shift</h3>
+          <ul id="crowd" class="rows"></ul>
+        </div>
         <h3>Essential places out of reach</h3>
         <div id="inaccessible" class="chips"></div>
+        <h3>Who gets through</h3>
+        <table id="who" class="grid"></table>
         <h3>More ways to break it</h3>
         <div class="tools">
-          <button id="metroOff">Suspend metro</button>
-          <button id="busOff">Suspend buses</button>
           <button id="damage">Damage a road</button>
+          <button id="bridges">Fail 3 key bridges</button>
           <button id="reset">Reset</button>
+          <button id="loadScenario">Load a failure scenario</button>
+          <input id="scenarioFile" type="file" accept=".json,application/json" hidden aria-label="Failure scenario file">
         </div>
-        <label class="field">Traveller<select id="profile"></select></label>
+        <p class="fine">A scenario is a small file: river rise, closed points, road or bridge names, suspended routes. <a href="scenario-example.json" download>Example file</a></p>
         <details>
           <summary>ARGUS camera report</summary>
           <p class="fine">A photo or note from the field. The vision model decides whether the road is blocked and closes it on the map.</p>
@@ -82,7 +93,7 @@
         </details>
         <details>
           <summary>How this is measured</summary>
-          <p class="fine">Affected: over a quarter of an area’s junctions are cut off or at least 5 minutes slower to hospital. Cut off: over half have no way at all. Water is a terrain model (height above the nearest river), not a hydraulic forecast.</p>
+          <p class="fine">Hit: over a quarter of an area’s street corners are cut off or at least 5 minutes slower to hospital. Cut off: over half of its dry street corners have no way at all. Under water: over half of its street corners are flooded; those people need rescue, not a repair. Reachability counts dry street corners only. Water is a terrain model (height above the nearest river), not a hydraulic forecast. Crowding: every street junction sends one trip along its fastest way to hospital. A hospital or bridge is crowded when it takes at least 25% and 100 trips more than on a dry day. Street corners stand in for people, as there is no population figure per street.</p>
         </details>
       </div>
     </section>
@@ -98,14 +109,14 @@
         <button id="swipe" hidden>Compare before / after</button>
       </div>
       <div class="scroll">
-        <ol id="actions" class="rows"></ol>
         <div id="compare"></div>
-        <h3>Links to strengthen before the monsoon</h3>
-        <div class="tools"><button id="rank">Rank bridges and roads</button></div>
+        <ol id="actions" class="rows"></ol>
+        <h3>Links to protect before the monsoon</h3>
+        <div class="tools"><button id="rank">Rank bridges, roads and routes</button></div>
         <ol id="links" class="rows"></ol>
         <details>
           <summary>How this is measured</summary>
-          <p class="fine">1 unit reopens 100 m of shallow flooded road; a medical camp costs 5. Baselines get the same budget and repair roads only. Planning is greedy: the best gain in access per unit, one action at a time.</p>
+          <p class="fine">1 unit reopens 100 m of shallow flooded road; a medical camp costs 5; a shuttle 2 plus 0.5 per km; a rescue boat 4 plus 0.5 per 100 m. A boat is assumed to take 10 minutes to arrive and then cross at 6 km/h, is only offered where the gap is under water, and no further than 800 m. ARGUS takes one action at a time, whichever gains most per unit: quicker access to hospital, plus a tenth of the share of the city joined up. Budget left after that goes to rejoining cut-off streets, and any remainder is too small for another useful action. Every strategy gets the same budget. Minutes are averaged over the street corners the flood slows but does not cut off, so the three columns describe the same places. Street corners stand in for people.</p>
         </details>
       </div>
     </section>
@@ -162,7 +173,6 @@
 </main>
 
 <footer id="tape">
-  <div class="run"><div id="tapeRun"></div></div>
   <span class="credit">© OpenStreetMap contributors · NASA SRTM · a simulation, not a live warning</span>
 </footer>
 
@@ -177,7 +187,7 @@
     <button data-open="flood"><svg viewBox="0 0 24 24"><path d="M2 9q2.5-2.5 5 0t5 0t5 0t5 0M2 15q2.5-2.5 5 0t5 0t5 0t5 0"/></svg><span>Flood</span><i>1</i></button>
     <button data-open="recover"><svg viewBox="0 0 24 24"><path d="M4 20 20 4M14 4h6v6M4 9l5 5M9 18l3 3"/></svg><span>Recover</span><i>2</i></button>
     <button data-open="warn"><svg viewBox="0 0 24 24"><path d="M12 3 22 20H2ZM12 9v5M12 17v.5"/></svg><span>Warn</span><i>3</i></button>
-    <button data-open="safe"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 4 8 8 9 4-1 8-4 8-9V6ZM8 12l3 3 5-6"/></svg><span>Am I safe?</span><i>4</i></button>
+    <button data-open="safe"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 4 8 8 9 4-1 8-4 8-9V6ZM8 12l3 3 5-6"/></svg><span>Check a street</span><i>4</i></button>
     <button data-open="rescue"><svg viewBox="0 0 24 24"><path d="M5 19 19 5M14 4l6 6M4 14l6 6M7 7q3-3 7-3M7 7q-3 3-3 7"/></svg><span>SOS &amp; rescue</span><i>5</i></button>
   </nav>
 </div>
