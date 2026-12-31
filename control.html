@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>ARGUS · flood mobility</title>
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header id="top">
+  <button class="brand" id="brand">ARGUS</button>
+  <span class="sub">flood mobility · central Pune</span>
+  <nav id="desks" aria-label="Views">
+    <button data-desk="flood"><i>1</i>Flood</button>
+    <button data-desk="recover"><i>2</i>Recover</button>
+    <button data-desk="warn"><i>3</i>Warn</button>
+    <button data-desk="safe"><i>4</i>Am I safe?</button>
+    <button data-desk="rescue"><i>5</i>SOS &amp; rescue</button>
+  </nav>
+  <span id="net" class="net">planner online</span>
+  <a class="public" href="./">← Public flood page</a>
+</header>
+
+<section id="clock">
+  <div class="big"><b id="levelValue">0.0</b><span>m<br>river rise</span></div>
+  <button id="play" aria-label="Simulate the river rising" title="Simulate the river rising (space)">▶</button>
+  <div class="track">
+    <canvas id="scrub" role="slider" aria-label="River rise in metres" tabindex="0"></canvas>
+  </div>
+  <div class="opts">
+    <div id="presets" class="seg"></div>
+    <div class="ratebar"><span>rising at</span>
+      <div class="seg" id="rate">
+        <button data-rate="0.25">0.25</button><button data-rate="0.5" class="on">0.5</button><button data-rate="1">1</button>
+      </div><span>m/h · simulated</span>
+    </div>
+  </div>
+</section>
+
+<main>
+  <div id="stage">
+    <canvas id="map"></canvas>
+    <canvas id="fx"></canvas>
+    <div id="status"><b id="statusMain">Loading central Pune</b><span id="statusSub"></span></div>
+    <div id="legend"></div>
+  </div>
+
+  <aside id="side">
+
+    <section class="desk" data-desk="flood">
+      <h2>What breaks</h2>
+      <p class="say">Raise the river or damage a road, and see who loses the way to care.</p>
+      <div class="tele">
+        <div><span>reach a hospital</span><b id="mConnected">–</b></div>
+        <div><span>areas affected</span><b id="mAffected">–</b></div>
+        <div><span>minutes to hospital</span><b id="mClosed">–</b></div>
+      </div>
+      <div class="scroll">
+        <h3>Areas at risk</h3>
+        <ul id="places" class="rows"></ul>
+        <h3>Essential places out of reach</h3>
+        <div id="inaccessible" class="chips"></div>
+        <h3>More ways to break it</h3>
+        <div class="tools">
+          <button id="metroOff">Suspend metro</button>
+          <button id="busOff">Suspend buses</button>
+          <button id="damage">Damage a road</button>
+          <button id="reset">Reset</button>
+        </div>
+        <label class="field">Traveller<select id="profile"></select></label>
+        <details>
+          <summary>ARGUS camera report</summary>
+          <p class="fine">A photo or note from the field. The vision model decides whether the road is blocked and closes it on the map.</p>
+          <input id="note" value="Road flooded and blocked" aria-label="Report note">
+          <input id="photo" type="file" accept="image/*" aria-label="Report photo">
+          <img id="preview" alt="Attached report photo" hidden>
+          <div class="tools"><button id="pin">Place report on map</button></div>
+        </details>
+        <details>
+          <summary>How this is measured</summary>
+          <p class="fine">Affected: over a quarter of an area’s junctions are cut off or at least 5 minutes slower to hospital. Cut off: over half have no way at all. Water is a terrain model (height above the nearest river), not a hydraulic forecast.</p>
+        </details>
+      </div>
+    </section>
+
+    <section class="desk" data-desk="recover" hidden>
+      <h2>What to fix first</h2>
+      <p class="say">Spend a small crew budget where it brings the most people back within reach of care.</p>
+      <label class="field">Crew budget <b id="budgetValue">60</b> units
+        <input id="budget" type="range" min="10" max="150" step="5" value="60">
+      </label>
+      <div class="tools">
+        <button id="recover" class="go">Plan the recovery</button>
+        <button id="swipe" hidden>Compare before / after</button>
+      </div>
+      <div class="scroll">
+        <ol id="actions" class="rows"></ol>
+        <div id="compare"></div>
+        <h3>Links to strengthen before the monsoon</h3>
+        <div class="tools"><button id="rank">Rank bridges and roads</button></div>
+        <ol id="links" class="rows"></ol>
+        <details>
+          <summary>How this is measured</summary>
+          <p class="fine">1 unit reopens 100 m of shallow flooded road; a medical camp costs 5. Baselines get the same budget and repair roads only. Planning is greedy: the best gain in access per unit, one action at a time.</p>
+        </details>
+      </div>
+    </section>
+
+    <section class="desk" data-desk="warn" hidden>
+      <h2>Who to warn, and when</h2>
+      <p class="say">Hours left before each area loses its quick way to hospital, at the rate the river is rising.</p>
+      <div class="tele">
+        <div><span>warn now</span><b id="wNow" class="bad">–</b></div>
+        <div><span>within 2 hours</span><b id="wSoon">–</b></div>
+        <div><span>later</span><b id="wLater">–</b></div>
+      </div>
+      <div class="scroll">
+        <ul id="countdown" class="rows"></ul>
+        <h3>Who is hit hardest</h3>
+        <table id="equity" class="grid"></table>
+        <h3>Send the warning through ARGUS</h3>
+        <p class="fine">Writes each warning in English, Hindi and Marathi, with relief posts, in the format the ARGUS phone app imports.</p>
+        <div class="tools"><button id="alerts" class="go">Prepare alerts</button><button id="sendAlerts" hidden>Send to phone</button></div>
+        <div id="alertBox"></div>
+      </div>
+    </section>
+
+    <section class="desk safe" data-desk="safe" hidden>
+      <div class="langs seg" id="langs"><button data-lang="en" class="on">English</button><button data-lang="hi">हिन्दी</button><button data-lang="mr">मराठी</button></div>
+      <div class="scroll" id="safeBody"></div>
+    </section>
+
+    <section class="desk" data-desk="rescue" hidden>
+      <h2>When the towers go down</h2>
+      <p class="say">An SOS hops phone to phone, then leaves the city from a relief post by satellite.</p>
+      <div class="tele">
+        <div><span>phones alone</span><b id="rBefore">–</b></div>
+        <div><span>with relief posts</span><b id="rAfter">–</b></div>
+        <div><span>carried, 30 min</span><b id="rCarried" class="up">–</b></div>
+      </div>
+      <div class="scroll">
+        <p class="fine" id="meshNote">Share of phones on danger streets whose SOS is heard.</p>
+        <div id="curve"></div>
+        <div class="tools"><button id="testSos">Send a test SOS</button></div>
+        <div id="sosBox"></div>
+        <h3>Who should the boats reach first?</h3>
+        <table id="strategies" class="grid"></table>
+        <div class="tools"><button id="replay" class="go">Replay the rescue</button><span id="replayClock" class="mono"></span></div>
+        <ol id="queue" class="rows"></ol>
+        <details>
+          <summary>What is simulated here</summary>
+          <p class="fine">Phone positions, SOS calls, rescue teams, radio range and the satellite link are synthetic. No radio hardware is involved and no real person’s data is used. A satellite uplink from India needs DoT authorisation.</p>
+        </details>
+      </div>
+    </section>
+
+  </aside>
+</main>
+
+<footer id="tape">
+  <div class="run"><div id="tapeRun"></div></div>
+  <span class="credit">© OpenStreetMap contributors · NASA SRTM · a simulation, not a live warning</span>
+</footer>
+
+<div id="intro">
+  <canvas id="land"></canvas>
+  <div class="lead">
+    <h1>When Pune floods,<br>who can still reach<br>a hospital?</h1>
+    <p id="introText">ARGUS floods a real street network, finds who is cut off, plans the repair, warns people and gets their SOS out.</p>
+    <button id="enter" class="box">Open the map ↵</button>
+  </div>
+  <nav class="landnav">
+    <button data-open="flood"><svg viewBox="0 0 24 24"><path d="M2 9q2.5-2.5 5 0t5 0t5 0t5 0M2 15q2.5-2.5 5 0t5 0t5 0t5 0"/></svg><span>Flood</span><i>1</i></button>
+    <button data-open="recover"><svg viewBox="0 0 24 24"><path d="M4 20 20 4M14 4h6v6M4 9l5 5M9 18l3 3"/></svg><span>Recover</span><i>2</i></button>
+    <button data-open="warn"><svg viewBox="0 0 24 24"><path d="M12 3 22 20H2ZM12 9v5M12 17v.5"/></svg><span>Warn</span><i>3</i></button>
+    <button data-open="safe"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 4 8 8 9 4-1 8-4 8-9V6ZM8 12l3 3 5-6"/></svg><span>Am I safe?</span><i>4</i></button>
+    <button data-open="rescue"><svg viewBox="0 0 24 24"><path d="M5 19 19 5M14 4l6 6M4 14l6 6M7 7q3-3 7-3M7 7q-3 3-3 7"/></svg><span>SOS &amp; rescue</span><i>5</i></button>
+  </nav>
+</div>
+
+<div id="toast" role="status"></div>
+
+<script src="local.js"></script>
+<script src="app.js"></script>
+<script src="desks.js"></script>
+<script src="safe.js"></script>
+<script src="intro.js"></script>
+<script>start();</script>
+</body>
+</html>
