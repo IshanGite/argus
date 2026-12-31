@@ -47,6 +47,36 @@ would certainly have survived.
 | --- | --- |
 | ![Timeline and comparison](docs/public-story.png) | ![Villages reconnected by the repair order](docs/public-after.png) |
 
+## Built on ARGUS: cameras and mesh
+
+ARGUS began as a camera safety system: detectors, a local vision model, an event log and alerts over a Bitchat mesh to
+an Android app (see the [main README](../../README.md)). The flood planner uses those pieces:
+
+```text
+camera -> detectors (../ai-surveillance) -> events.db -> cameras.py -> flood planner -> Bitchat mesh -> Android app
+```
+
+| The camera pipeline reports | In a flood, the planner |
+| --- | --- |
+| Water on the road (vision model on a frame), fire, smoke | Closes the nearest road and routes around it |
+| A fall | Asks for help, with the time to the nearest hospital or "send a boat" |
+| People gathered and waiting | Says how many, and whether they can reach care now and after the recovery plan |
+| A fight or violence | Marks the street as unsafe |
+| Phone use, smoking, an object left behind | Ignores it |
+
+Only the kind of event, the head count, the camera and the time are read. Face recognition, re-identification, track
+ids and person attributes are never read by the flood planner, and none of them go over the mesh.
+
+```bash
+python cameras.py --db ../ai-surveillance/data/events.db --camera cam_01 --lat 18.5347 --lon 73.8597 --level 8 --follow
+python cameras.py --frame photo.jpg --camera cam_02 --lat 18.5004 --lon 73.8508 --level 8
+```
+
+**What has been tested:** the original gathering detector writing through the original event logger into this adapter,
+and a camera alert sent by the original Bitchat client to a stand-in for the Android app's API. **What has not:** the
+full video pipeline on a live camera (it needs its model weights and a camera) and a real phone. The control room's
+"Replay camera alerts" button plays four simulated detections at real Pune locations.
+
 ## Run it
 
 Python 3.11 or newer. All map data is committed, so it runs offline.
@@ -102,6 +132,7 @@ Rebuild the data from source: `fetch_data.py` then `build_snapshot.py` (Pune); `
 | Connectivity and accessibility before and after recovery | Before, after the flood, after repair, against simple repair orders | Before, after, and the same budget spent by other strategies |
 | Critical infrastructure | Stretches and bridges to strengthen before the next monsoon | Ranked bridges and roads to strengthen |
 | Restore or maintain mobility | Walking escape routes, repair order, missing footpaths, loudspeaker sites | Repairs, medical camps, shuttles and boats under a crew budget |
+| Finding out what failed | Road reports passed between phones | Camera events and field photos close roads and ask for rescue |
 | Multimodal | Walking, road vehicles, walk-then-ride across a break | Walk, bus, metro, shuttle, boat |
 | Crowding | | Hospitals and bridges that take on extra traffic (share of street corners, not passengers) |
 | Accessibility and women's safety (bonus) | English and Nepali, read-aloud, slower walking for older people and people carrying someone, one-tap call and SMS | Reduced-mobility profile; night profile that prefers main roads and streets mapped as lit |
@@ -259,6 +290,8 @@ No real personal data is used.
   lighting proxy, not a measure of safety: 96.9% of street length has no lighting tag in OpenStreetMap.
 * Another city can be built but only Pune has been tested.
 * The vision model can be wrong; a person should check a report before a road is closed.
+* Camera detectors can be wrong too, and a flooded street may lose power and network before its camera reports. The
+  camera replay is simulated; no cameras are installed.
 * The Nepali text has not been checked by a native speaker.
 
 ## External tools and libraries

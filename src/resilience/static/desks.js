@@ -3,7 +3,7 @@
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 const WATER_ROAD = "#16344a";
-let pins = [];
+let pins = [], cams = [];
 
 function row(title, right, rightClass, small, onClick) {
   const li = el("li");
@@ -104,6 +104,13 @@ function drawPins(now) {
     ctx.strokeStyle = C.ice; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 7 + 2 * Math.sin(now / 250), 0, 7); ctx.stroke();
     label("ARGUS report", x, y - 14, C.ice);
   }
+  for (const a of cams) {
+    const [x, y] = screenLL(a.lat, a.lon), bad = a.kind !== "close" && !a.now.reachable;
+    if (bad) pulse(x, y, now, C.critical);
+    ctx.fillStyle = bad ? C.critical : C.ice; ctx.fillRect(x - 7, y - 5, 11, 10);
+    ctx.beginPath(); ctx.moveTo(x + 4, y); ctx.lineTo(x + 10, y - 5); ctx.lineTo(x + 10, y + 5); ctx.fill();
+    label(CAM_TAG[a.kind](a), x, y - 14, bad ? "#ff8d8d" : C.ice, 12, 700);
+  }
 }
 function uplink(x, y, now) {
   const sx = W - 80, sy = 62;
@@ -132,12 +139,36 @@ function drawSos(s, now) {
   }
 }
 
+/* ---------- ARGUS cameras: what the detectors saw, checked against the flood and the plan ---------- */
+const CAM_TAG = { close: () => "road closed", rescue: () => "person down", waiting: (a) => `${a.people} waiting`, safety: () => "fight" };
+const reach = (r) => (r.reachable ? `${r.to}, ${Math.round(r.minutes)} min` : "no open way to a hospital");
+async function replayCameras() {
+  const button = $("#cams"), plan = desks.recover.plan;   // taken before anything below resets it
+  button.disabled = true;
+  try {
+    if (S.level < 8) { setLevel(8, false); toast("River set to +8 m, the level the camera replay was made for."); }
+    const { alerts } = await api("/api/camera", { ...payload(), plan });
+    for (const a of alerts) for (const e of a.edges) S.damaged.add(e);
+    await refresh();
+    cams = alerts;
+    $("#camList").replaceChildren(...alerts.map((a) => {
+      const after = a.after && a.kind !== "close" ? ` After the recovery plan: ${reach(a.after)}.` : "";
+      const li = row(a.place, CAM_TAG[a.kind](a), a.kind !== "close" && !a.now.reachable ? "crit" : "bad",
+        a.message + after, () => flyTo(a.lat, a.lon, 0.3));
+      return li;
+    }));
+    home(700); dirty = true;
+  } catch (err) { toast(err.message); }
+  finally { button.disabled = false; }
+}
+
 /* =================================================================== flood */
 desks.flood = {
   legend: [["#d5dce1", "trips to hospital"], ...ROAD_LEGEND, ["#d5dce1", "hospital", true]],
   flow: null, last: null, aim: null,
   colour: (e, open) => roadState(S.assess, e, open),
   paint: () => markDamage(),
+  reset() { cams = []; $("#camList").replaceChildren(); },   // the answers belong to one flood
   enter() { this.aim = null; $("#damage").classList.remove("on"); $("#pin").classList.remove("on"); this.changed(); },
   setAim(mode) {
     this.aim = this.aim === mode ? null : mode;
@@ -236,7 +267,7 @@ desks.recover = {
     if (this.compare) { const before = this.compare.before; paintRoads(beforeLayer, (e) => roadState(before, e)); markDamage(beforeLayer); }
   },
   reset() {
-    Object.assign(this, { after: null, opened: new Set(), camps: [], shuttles: [], boats: [], bursts: [], compare: null, mark: null });
+    Object.assign(this, { after: null, plan: null, opened: new Set(), camps: [], shuttles: [], boats: [], bursts: [], compare: null, mark: null });
     $("#actions").replaceChildren(); $("#compare").replaceChildren(); $("#links").replaceChildren();
     $("#swipe").hidden = true; $("#recover").disabled = false;
   },
@@ -275,7 +306,7 @@ desks.recover = {
         dirty = true;
       }
       if (!res.actions.length) $("#actions").append(el("li", "No action within this budget improves access.", "empty"));
-      this.opened = opened; this.after = res.after; dirty = true;
+      this.opened = opened; this.after = res.after; this.plan = res.plan; dirty = true;
       headline();
       this.start(before);
     } catch (err) { $("#actions").replaceChildren(); toast(err.message); }
@@ -704,6 +735,7 @@ function bindDesks() {
   $("#busOff").onclick = () => { toggle("busOff", "#busOff", !S.busOff); refresh(); };
   $("#damage").onclick = () => desks.flood.setAim("damage");
   $("#pin").onclick = () => desks.flood.setAim("report");
+  $("#cams").onclick = replayCameras;
   $("#bridges").onclick = async () => {
     const button = $("#bridges");
     button.disabled = true;

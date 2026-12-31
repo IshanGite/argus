@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 import argus_bridge
+import cameras
 import safety
 from engine import KINDS, PROFILES, City, Plan, Scenario, compact_minutes
 
@@ -167,6 +168,39 @@ class App:
         finding["alert"] = argus_bridge.alert(finding, lat, lon) if finding["road_blocked"] else None
         return finding
 
+    def camera(self, body: dict) -> dict:
+        """What the cameras see, placed on the map and checked against the current flood and plan."""
+        sc = self.scenario(body)
+        plan = None
+        if body.get("plan"):
+            p = body["plan"]
+            plan = Plan(set(p["opened"]), p["camps"], p["shuttles"], p.get("boats", []))
+        found = []
+        for alert in cameras.alerts(body.get("events") or cameras.DEMO_FEED):
+            where = (alert.get("lat"), alert.get("lon"))
+            if where[0] is None or where[1] is None:
+                where = cameras.DEMO_CAMERAS[alert["camera"]]
+            alert["lat"], alert["lon"] = where
+            alert["edges"] = self.city.edges_near(*where, 60)
+            road = self.city.describe(alert["edges"])
+            alert["road"], alert["place"] = road["name"], road["near"]
+            if alert["kind"] != "close":
+                alert["edges"] = []
+            found.append(alert)
+        # roads the cameras see under water or on fire are closed before anyone is routed
+        sc.closed_edges = set(sc.closed_edges) | {e for alert in found for e in alert["edges"]}
+        for alert in found:
+            now = self.city.route(sc, alert["lat"], alert["lon"])
+            alert["now"] = {k: now[k] for k in ("reachable", "minutes", "to", "reason") if k in now}
+            if plan:
+                later = self.city.route(sc, alert["lat"], alert["lon"], plan)
+                alert["after"] = {k: later[k] for k in ("reachable", "minutes", "to", "reason") if k in later}
+            alert["message"] = cameras.message(alert, now)
+        # one message for the whole batch: the phone drops texts that arrive within 5 s of each other
+        sent = argus_bridge.broadcast("\n".join(a["message"] for a in found)) if found and body.get("events") \
+            else "Demo: not sent."
+        return {"alerts": found, "sent": sent}
+
     # ------------------------------------------------------------------ public safety
     def warnings(self, profile: str) -> dict:
         if profile not in PROFILES:
@@ -232,7 +266,7 @@ def average(metrics: list[dict]) -> dict:
     return out
 
 
-POSTS = ("load", "assess", "recover", "compare", "route", "critical", "report", "equity", "mesh", "sos", "dispatch", "publish")
+POSTS = ("load", "assess", "recover", "compare", "route", "critical", "report", "camera", "equity", "mesh", "sos", "dispatch", "publish")
 
 
 def answer(app: App, path: str, body: dict | None = None) -> tuple[int, dict]:

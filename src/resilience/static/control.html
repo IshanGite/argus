@@ -64,6 +64,10 @@
         <div><span>minutes, slowed streets</span><b id="mClosed">–</b></div>
       </div>
       <div class="scroll">
+        <h3>ARGUS cameras</h3>
+        <div class="tools"><button id="cams">Replay camera alerts</button></div>
+        <ul id="camList" class="rows"></ul>
+        <p class="fine">ARGUS began as a camera safety system. Its detectors’ events now feed this planner: water or fire closes a road, a fall or a waiting crowd asks for rescue, a fight marks a street unsafe. Only the kind, head count, camera and time are read, never a face or an identity. The replay is simulated: no cameras are installed.</p>
         <h3>Areas at risk</h3>
         <ul id="places" class="rows"></ul>
         <div id="crowdBox" hidden>
@@ -84,7 +88,7 @@
         </div>
         <p class="fine">A scenario is a small file: river rise, closed points, road or bridge names, suspended routes. <a href="scenario-example.json" download>Example file</a></p>
         <details>
-          <summary>ARGUS camera report</summary>
+          <summary>Photo or field report</summary>
           <p class="fine">A photo or note from the field. The vision model decides whether the road is blocked and closes it on the map.</p>
           <input id="note" value="Road flooded and blocked" aria-label="Report note">
           <input id="photo" type="file" accept="image/*" aria-label="Report photo">
