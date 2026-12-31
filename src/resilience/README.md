@@ -58,14 +58,18 @@ camera -> detectors (../ai-surveillance) -> events.db -> cameras.py -> flood pla
 
 | The camera pipeline reports | In a flood, the planner |
 | --- | --- |
-| Water on the road (vision model on a frame), fire, smoke | Closes the nearest road and routes around it |
+| A fire alarm | Closes the nearest road and routes around it, until someone checks |
+| Smoke | Flags the place for a person to check. No road is closed |
 | A fall | Asks for help, with the time to the nearest hospital or "send a boat" |
 | People gathered and waiting | Says how many, and whether they can reach care now and after the recovery plan |
 | A fight or violence | Marks the street as unsafe |
+| (no flood detector exists) | Water comes from a photo read by a local vision model (`--frame`), or is simulated |
 | Phone use, smoking, an object left behind | Ignores it |
 
-Only the kind of event, the head count, the camera and the time are read. Face recognition, re-identification, track
-ids and person attributes are never read by the flood planner, and none of them go over the mesh.
+Only the kind of event, the head count, the camera and the time are sent. Rows about identities, phones or objects are
+never selected from the event log, and the others are cut down to a head count, so no names, faces or track ids reach
+the planner or the mesh. Every message is marked **unconfirmed** and carries the time seen. Only events from the last
+ten minutes are sent, and the same kind from the same camera at most once in ten minutes.
 
 ```bash
 python cameras.py --db ../ai-surveillance/data/events.db --camera cam_01 --lat 18.5347 --lon 73.8597 --level 8 --follow
@@ -143,8 +147,8 @@ The four measures SC-1 names:
 | Measure | Where to see it |
 | --- | --- |
 | Share of locations still connected to essential facilities | Control room, "Before and after": streets reaching a hospital, school and market |
-| Number of isolated neighbourhoods | "Areas cut off" (dry but unable to reach a hospital); neighbourhoods under water are counted separately |
-| Average travel time before and after | "Minutes to hospital" |
+| Number of isolated neighbourhoods | "Other areas cut off" (dry but unable to reach a hospital) and "areas under water" (boats needed), both in "Before and after" |
+| Average travel time before and after | "Minutes to hospital, slowed streets" |
 | Improvement in network connectivity | "City joined by road or boat", for example 57.1% to 91.8% at +11 m in central Pune |
 
 What it does **not** do: step-free routes. The map extract has no footpaths or steps, and most Pune streets carry no
@@ -182,18 +186,26 @@ A second baseline, shortest jobs first, keeps 23 villages.
 
 ### Recovery, central Pune (crew budget 60)
 
-| River rise | | Dry streets reaching a hospital | Areas hit | Minutes to hospital | City joined by road or boat |
-| --- | --- | --- | --- | --- | --- |
-| +8 m | no recovery | 98.7% | 7 | 16.3 | 95.3% |
-| +8 m | shortest road first | 98.8% | 7 | 16.3 | 95.6% |
-| +8 m | **ARGUS** | **99.4%** | **4** | **15.8** | **95.5%** |
-| +11 m | no recovery | 98.4% | 11 | 16.4 | 57.1% |
-| +11 m | shortest road first | 98.4% | 10 | 16.4 | 57.2% |
-| +11 m | **ARGUS** | **99.0%** | **8** | **15.8** | **91.8%** |
+The figures the control room shows. "Slowed streets" are the junctions the flood cut or made 5 or more minutes slower
+to hospital; every row times the same set.
 
-The gain in streets and minutes is small: a city has detours. The large gain is at +11 m, where the city otherwise
-splits in two. No neighbourhood is dry and cut off in these two scenarios; 2 are under water at +8 m and 3 at +11 m,
-which no repair can fix.
+| River rise | | Dry streets reaching a hospital | Junctions with no way to hospital | Areas badly affected | Minutes to hospital, slowed streets |
+| --- | --- | --- | --- | --- | --- |
+| +8 m | no recovery | 98.7% | 644 | 7 | 22.3 |
+| +8 m | shortest road first | 98.8% | 634 | 7 | |
+| +8 m | road repairs only | 98.9% | 554 | 7 | |
+| +8 m | biggest group first | 99.4% | 324 | 4 | |
+| +8 m | **ARGUS** | **99.4%** | **299** | **4** | **16.4** |
+| +11 m | no recovery | 98.4% | 786 | 11 | 24.9 |
+| +11 m | shortest road first | 98.4% | 781 | 10 | |
+| +11 m | road repairs only | 98.9% | 553 | 10 | |
+| +11 m | biggest group first | 99.1% | **459** | 9 | |
+| +11 m | **ARGUS** | **99.0%** | 509 | **8** | **18.6** |
+
+On a normal day the same streets are 16.3 minutes (+8 m) and 18.2 minutes (+11 m) from hospital. Against "biggest group
+first" these two scenarios are mixed: ARGUS does slightly better at +8 m and leaves more junctions stranded at +11 m,
+which is why the test below runs 200 floods. No neighbourhood is dry and cut off in either scenario; 2 are under water
+at +8 m and 3 at +11 m, which no repair can fix. They need boats.
 
 ### 200 random floods, central Pune (crew budget 60)
 
@@ -257,6 +269,10 @@ hardware), alerts in several languages and photo reports read by a vision model.
 | Pune flood scenarios, mesh phone positions, shelters | Made by us | Synthetic |
 | Optional: your own GTFS feed or destination list | Supplied by the user | Check the feed's licence |
 
+No road snapshot, destination list or failure set from the organisers was used: the network is from OpenStreetMap and
+the flood scenarios are ours. There is no official GTFS feed in the data; bus and metro routes are the ones mapped in
+OpenStreetMap, without timetables. `--gtfs` loads a feed, and has not been tried on a real one.
+
 `snapshot/pune.json.gz` and `static/data/valley.json` are derived from OpenStreetMap and are also under the ODbL.
 No real personal data is used.
 
@@ -286,12 +302,13 @@ No real personal data is used.
   Syabrubesi, which is wrong in such a narrow gorge. OpenStreetMap is incomplete in places.
 * Spots are mapped path points, not a count of people.
 * The five-digit code is not signed: a false code would be believed. It should only be issued on trusted channels.
-* City travel times have no congestion, and crowding is counted in street corners, not people. The night profile is a
+* City travel times have no congestion, and crowding is counted in junctions, not people. The night profile is a
   lighting proxy, not a measure of safety: 96.9% of street length has no lighting tag in OpenStreetMap.
 * Another city can be built but only Pune has been tested.
 * The vision model can be wrong; a person should check a report before a road is closed.
-* Camera detectors can be wrong too, and a flooded street may lose power and network before its camera reports. The
-  camera replay is simulated; no cameras are installed.
+* Camera detectors can be wrong too, and a flooded street may lose power and network before its camera reports. Their
+  alerts are unconfirmed, and there is no flood detector among them. The camera replay is simulated; no cameras are
+  installed.
 * The Nepali text has not been checked by a native speaker.
 
 ## External tools and libraries

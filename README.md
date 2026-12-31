@@ -1,5 +1,29 @@
 # ARGUS
 
+## Flood mobility (INCURSION 2027, SC-1)
+
+**When a flood takes the roads and bridges, can you still get to safe ground and reach a hospital?** An offline
+public warning and escape page built around the August 2026 Nepal flood, with a city recovery planner for Pune.
+
+* **[Public flood page, live](https://ishangite.github.io/argus/)**
+* **[City control room (Pune), live](https://ishangite.github.io/argus/control.html)**
+* Details, data sources, baselines and limits: [src/resilience](src/resilience/README.md)
+
+![The public flood page](src/resilience/docs/public-safe.png)
+
+It is built on the camera system described further down. A camera event log can ask for rescue, flag a street for a
+person to check, or close a road on a fire alarm, and the alerts go to phones over the Bitchat mesh with no face or
+identity in them. The camera system has no flood detector, so water is read from a photo or simulated, and the replay
+in the control room is simulated:
+
+```text
+camera -> ARGUS detectors -> events.db -> cameras.py -> flood planner -> Bitchat mesh -> Android app
+```
+
+[What is connected and what has been tested](src/resilience/README.md#built-on-argus-cameras-and-mesh).
+
+---
+
 ## AI-powered surveillance with real-time mesh alerts
 
 ARGUS is a modular security-camera platform that turns a live camera feed into actionable, explainable events. It combines fast local computer vision with pose analysis, identity tracking, a vision-language model, structured event storage, and Bitchat mesh notifications to deliver alerts directly to an Android device.
@@ -12,25 +36,6 @@ ARGUS is a modular security-camera platform that turns a live camera feed into a
 	<strong>Verify</strong>&nbsp;&nbsp;•&nbsp;&nbsp;
 	<strong>Alert</strong>
 </p>
-
----
-
-## Flood mobility (INCURSION 2027, SC-1)
-
-**When a flood takes the roads and bridges, can you still get to safe ground and reach a hospital?** An offline
-public warning and escape page built around the August 2026 Nepal flood, with a city recovery planner for Pune.
-**[Try it live](https://ishangite.github.io/argus/)** · details in [src/resilience](src/resilience/README.md).
-
-![The public flood page](src/resilience/docs/public-safe.png)
-
-The flood solution is built on the camera system described below. Detector events close flooded roads and ask for
-rescue on the planner, and go to phones over the Bitchat mesh, without reading any face or identity:
-
-```text
-camera -> ARGUS detectors -> events.db -> cameras.py -> flood planner -> Bitchat mesh -> Android app
-```
-
-[What is connected and what has been tested](src/resilience/README.md#built-on-argus-cameras-and-mesh).
 
 ---
 

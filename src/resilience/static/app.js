@@ -98,9 +98,11 @@ function headline(main, sub) {
     else if (!broken()) { main = "A dry day"; sub = "Tap Severe above to flood the city."; }
     else if (!m) { main = S.level ? `River ${S.level.toFixed(1)} m above normal` : "Network damaged"; sub = S.online ? "Working out who is cut off" : "Offline: water and closed roads are drawn on this device."; }
     else {
-      main = m.affected ? `${m.affected} ${m.affected > 1 ? "areas" : "area"} hit` : "Every area can still reach care";
+      main = m.affected ? `${m.affected} ${m.affected > 1 ? "areas" : "area"} badly affected` : "Every area can still reach care";
       bad = m.affected > 0;
-      sub = [m.isolated && `${m.isolated} cut off`, m.submerged_areas && `${m.submerged_areas} under water`,
+      const out = ["hospital", "school", "market"].filter((k) => m.inaccessible?.[k])
+        .map((k) => `${m.inaccessible[k]} ${k}${m.inaccessible[k] > 1 ? "s" : ""}`).join(", ");
+      sub = [m.isolated && `${m.isolated} cut off`, m.submerged_areas && `${m.submerged_areas} under water`, out && `out of reach: ${out}`,
         `${m.connected.hospital}% of dry streets still reach a hospital`, `${m.closed_km} km of road closed`].filter(Boolean).join(" · ");
     }
   }

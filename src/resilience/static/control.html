@@ -60,24 +60,24 @@
       </div>
       <div class="tele">
         <div><span>streets reaching a hospital</span><b id="mConnected">–</b></div>
-        <div><span>areas hit</span><b id="mAffected">–</b></div>
-        <div><span>minutes, slowed streets</span><b id="mClosed">–</b></div>
+        <div><span>areas badly affected</span><b id="mAffected">–</b></div>
+        <div><span>minutes to hospital, slowed streets</span><b id="mClosed">–</b></div>
       </div>
       <div class="scroll">
-        <h3>ARGUS cameras</h3>
-        <div class="tools"><button id="cams">Replay camera alerts</button></div>
-        <ul id="camList" class="rows"></ul>
-        <p class="fine">ARGUS began as a camera safety system. Its detectors’ events now feed this planner: water or fire closes a road, a fall or a waiting crowd asks for rescue, a fight marks a street unsafe. Only the kind, head count, camera and time are read, never a face or an identity. The replay is simulated: no cameras are installed.</p>
+        <h3>Essential places out of reach</h3>
+        <div id="inaccessible" class="chips"></div>
         <h3>Areas at risk</h3>
         <ul id="places" class="rows"></ul>
         <div id="crowdBox" hidden>
           <h3>Where trips shift</h3>
           <ul id="crowd" class="rows"></ul>
         </div>
-        <h3>Essential places out of reach</h3>
-        <div id="inaccessible" class="chips"></div>
         <h3>Who gets through</h3>
         <table id="who" class="grid"></table>
+        <h3>ARGUS cameras</h3>
+        <div class="tools"><button id="cams">Replay camera alerts</button></div>
+        <ul id="camList" class="rows"></ul>
+        <p class="fine">ARGUS began as a camera safety system, and its event log now feeds this planner: a fire closes a road, a fall or a waiting crowd asks for rescue, smoke or a fight is flagged for a person to check. It has no flood detector: water is read from a camera photo by a local vision model, or simulated as here. Only the kind, head count, camera and time are sent. Alerts are unconfirmed. No cameras are installed.</p>
         <h3>More ways to break it</h3>
         <div class="tools">
           <button id="damage">Damage a road</button>
@@ -97,7 +97,7 @@
         </details>
         <details>
           <summary>How this is measured</summary>
-          <p class="fine">Hit: over a quarter of an area’s street corners are cut off or at least 5 minutes slower to hospital. Cut off: over half of its dry street corners have no way at all. Under water: over half of its street corners are flooded; those people need rescue, not a repair. Reachability counts dry street corners only. Water is a terrain model (height above the nearest river), not a hydraulic forecast. Crowding: every street junction sends one trip along its fastest way to hospital. A hospital or bridge is crowded when it takes at least 25% and 100 trips more than on a dry day. Street corners stand in for people, as there is no population figure per street.</p>
+          <p class="fine">Badly affected: over a quarter of an area’s junctions are cut off or at least 5 minutes slower to hospital. Cut off: over half of its dry junctions have no way at all. Under water: over half of its junctions are flooded; those people need rescue, not a repair. Reachability counts dry junctions only. Water is a terrain model (height above the nearest river), not a hydraulic forecast. Crowding: every street junction sends one trip along its fastest way to hospital. A hospital or bridge is crowded when it takes at least 25% and 100 trips more than on a dry day. Junctions stand in for people, as there is no population figure per street.</p>
         </details>
       </div>
     </section>
@@ -117,10 +117,11 @@
         <ol id="actions" class="rows"></ol>
         <h3>Links to protect before the monsoon</h3>
         <div class="tools"><button id="rank">Rank bridges, roads and routes</button></div>
+        <p class="fine">Ranked on a dry day by how much access to hospitals, schools and markets is lost without the link, so it can sit above one that cuts off more junctions.</p>
         <ol id="links" class="rows"></ol>
         <details>
           <summary>How this is measured</summary>
-          <p class="fine">1 unit reopens 100 m of shallow flooded road; a medical camp costs 5; a shuttle 2 plus 0.5 per km; a rescue boat 4 plus 0.5 per 100 m. A boat is assumed to take 10 minutes to arrive and then cross at 6 km/h, is only offered where the gap is under water, and no further than 800 m. ARGUS takes one action at a time, whichever gains most per unit: quicker access to hospital, plus a tenth of the share of the city joined up. Budget left after that goes to rejoining cut-off streets, and any remainder is too small for another useful action. Every strategy gets the same budget. Minutes are averaged over the street corners the flood slows but does not cut off, so the three columns describe the same places. Street corners stand in for people.</p>
+          <p class="fine">1 unit reopens 100 m of shallow flooded road; a medical camp costs 5; a shuttle 2 plus 0.5 per km; a rescue boat 4 plus 0.5 per 100 m. A boat is assumed to take 10 minutes to arrive and then cross at 6 km/h, is only offered where the gap is under water, and no further than 800 m. ARGUS takes one action at a time, whichever gains most per unit: quicker access to hospital, plus a tenth of the share of the city joined up. Budget left after that goes to rejoining cut-off streets, and any remainder is too small for another useful action. Every strategy gets the same budget. Minutes are averaged over the junctions the flood slows but does not cut off, so the three columns describe the same places. Junctions stand in for people.</p>
         </details>
       </div>
     </section>

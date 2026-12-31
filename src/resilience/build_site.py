@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-PYTHON = ["server.py", "engine.py", "safety.py", "argus_bridge.py", "cameras.py", "snapshot/pune.json.gz"]
+PYTHON = ["server.py", "engine.py", "safety.py", "argus_bridge.py", "cameras.py", "snapshot/pune.json.gz", "snapshot/benchmark.json"]
 
 
 def build(out: Path) -> list[str]:
