@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>ARGUS · flood warning for everyone</title>
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="flood.css">
+</head>
+<body>
+
+<header>
+  <b class="brand">ARGUS</b>
+  <span class="sub" data-t="sub"></span>
+  <span class="net" id="net"></span>
+  <div class="seg" id="lang"><button data-lang="en">English</button><button data-lang="ne">नेपाली</button></div>
+  <a id="control" href="control.html?nointro" data-t="control" hidden></a>
+</header>
+
+<div id="replay">
+  <span class="tag" data-t="replayTag"></span>
+  <button id="play" aria-label="Play the replay">▶</button>
+  <div class="time"><input id="clock" type="range" step="1" aria-label="Time of day"><div id="marks"></div></div>
+  <output id="now"></output>
+</div>
+
+<main>
+  <section id="panel">
+    <nav id="tabs">
+      <button data-tab="safe"><i>1</i><span data-t="tabSafe"></span></button>
+      <button data-tab="story"><i>2</i><span data-t="tabStory"></span></button>
+      <button data-tab="after"><i>3</i><span data-t="tabAfter"></span></button>
+    </nav>
+
+    <div data-panel="safe">
+      <h2 data-t="where"></h2>
+      <div id="places" class="chips"></div>
+      <div class="chips"><button id="gps" data-t="gps"></button><span class="hint" data-t="tap"></span></div>
+
+      <div id="verdict" aria-live="assertive">
+        <h1 id="head"></h1>
+        <p id="when"></p>
+        <p id="walk"></p>
+        <p id="rule"></p>
+      </div>
+
+      <div class="actions" id="actions">
+        <a class="btn hot" href="tel:100" data-t="police"></a>
+        <a class="btn" href="tel:102" data-t="ambulance"></a>
+        <a class="btn" id="sms" href="#" data-t="sms"></a>
+        <button class="btn" id="speak" data-t="speak"></button>
+      </div>
+
+      <div class="code">
+        <h2 data-t="codeTitle"></h2>
+        <div id="digits"></div>
+        <p data-t="codeHow"></p>
+        <p id="codeMeaning" class="hint"></p>
+        <form id="enter">
+          <input id="codeIn" inputmode="numeric" autocomplete="off" maxlength="5">
+          <button class="btn" data-t="codeGo"></button>
+        </form>
+        <p id="codeErr" role="alert"></p>
+        <div class="row"><span data-t="sizeQ" class="hint"></span><div class="seg" id="size">
+          <button data-size="0" data-t="small"></button><button data-size="1" data-t="aug"></button><button data-size="2" data-t="big"></button>
+        </div></div>
+      </div>
+      <p class="sc" data-t="scSafe"></p>
+    </div>
+
+    <div data-panel="story" hidden>
+      <h2 data-t="storyTitle"></h2>
+      <ol id="timeline"></ol>
+      <p class="toll" data-t="toll"></p>
+      <h1 class="idea" data-t="silence"></h1>
+      <p data-t="silenceHow"></p>
+      <div id="bars"></div>
+      <p class="hint" data-t="silenceHonest"></p>
+      <p data-t="anywhere"></p>
+      <p class="sc" data-t="scStory"></p>
+    </div>
+
+    <div data-panel="after" hidden>
+      <h2 data-t="afterTitle"></h2>
+      <p data-t="afterWhat"></p>
+      <div id="plans"></div>
+      <p id="planNote"></p>
+      <ol id="top"></ol>
+      <p class="sc" data-t="scAfter"></p>
+    </div>
+
+    <details>
+      <summary data-t="aboutTitle"></summary>
+      <p data-t="about"></p>
+    </details>
+  </section>
+
+  <section id="mapwrap">
+    <canvas id="map"></canvas>
+    <div class="zoom"><button data-zoom="in" aria-label="Zoom in">+</button><button data-zoom="out" aria-label="Zoom out">−</button><button data-zoom="all" data-t="valley"></button></div>
+    <div class="legend">
+      <span><i class="water"></i><span data-t="lWater"></span></span>
+      <span><i class="path"></i><span data-t="lPath"></span></span>
+      <span><i class="route"></i><span data-t="lRoute"></span></span>
+      <span><i class="cut"></i><span data-t="lCut"></span></span>
+    </div>
+  </section>
+</main>
+
+<script src="flood.js"></script>
+</body>
+</html>
