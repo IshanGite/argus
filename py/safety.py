@@ -282,10 +282,10 @@ def bundle(city: City, sc: Scenario, horizon: float = 2.0, posts: list[dict] | N
         text = alert_text(place["name"], place["delayed_at"], refuge and refuge["name"])
         texts.append(dict(text, place=place["name"], level=place["delayed_at"]))
         incidents.append({"id": f"argus-flood-{now}-{i}", "sender": "ARGUS planner (simulation)",
-                          "content": f"{text['en']} geo:{place['lat']:.5f},{place['lon']:.5f}",
-                          "timestamp": now, "role": "GOV"})
+                          "content": f"SIMULATION, not an official warning. {text['en']} geo:{place['lat']:.5f},{place['lon']:.5f}",
+                          "timestamp": now, "role": "SIMULATION"})
     shelter_list = [{"id": f"argus-post-{i}", "name": s["name"], "lat": s["lat"], "lon": s["lon"],
-                     "capacity": POST_CAPACITY, "role": "GOV", "status": "OPEN", "version": now,
+                     "capacity": POST_CAPACITY, "role": "SIMULATION", "status": "PROPOSED", "version": now,
                      "originPeerID": "argus-planner", "verified": False}
                     for i, s in enumerate(chosen.values())]
     return {"payload": {"incidents": incidents, "shelters": shelter_list}, "alerts": texts}

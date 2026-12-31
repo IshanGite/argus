@@ -89,12 +89,12 @@ function pulse(x, y, now, colour) {
   ctx.globalAlpha = 1;
 }
 function drawPlaces(places, now) {
-  const order = { isolated: 0, delayed: 1, ok: 2 };
+  const order = { flooded: 0, isolated: 1, delayed: 2, ok: 3 };
   for (const p of [...places].sort((a, z) => order[a.status] - order[z.status])) {
     const [x, y] = screenLL(p.lat, p.lon);
-    if (p.status === "isolated") pulse(x, y, now, C.critical);
+    if (p.status === "isolated" || p.status === "flooded") pulse(x, y, now, p.status === "isolated" ? C.critical : C.ice);
     else if (p.status === "delayed") { ctx.strokeStyle = C.ember; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, 17, 0, 7); ctx.stroke(); }
-    if (p.status !== "ok") { if (claim(x, y + 30)) label(p.name, x, y + 30, p.status === "isolated" ? "#ff8d8d" : C.ember, 12, 700); }
+    if (p.status !== "ok") { if (claim(x, y + 30)) label(p.name, x, y + 30, { isolated: "#ff8d8d", flooded: C.ice }[p.status] || C.ember, 12, 700); }
     else if (view.k > 0.09 && claim(x, y, 120, 34)) label(p.name, x, y, "#6f7c87", 11, 500);
   }
 }
@@ -155,16 +155,40 @@ desks.flood = {
     $("#mConnected").classList.toggle("bad", m.connected.hospital < normal.connected.hospital);
     $("#mAffected").textContent = m.affected;
     $("#mAffected").classList.toggle("bad", m.affected > 0);
-    $("#mClosed").replaceChildren(num(m.avg_minutes.hospital), el("small", `from ${num(normal.avg_minutes.hospital)}`));
-    const order = { isolated: 0, delayed: 1 };
+    // the streets the water slows but does not cut off: the same ones before and after
+    $("#mClosed").replaceChildren(num(m.detour_now ?? m.now_minutes), el("small", `from ${num(m.detour_usual ?? m.usual_minutes)}`));
+    this.who();
+    const order = { flooded: 0, isolated: 1, delayed: 2 };
     const hurt = a.places.filter((p) => p.status !== "ok").sort((x, y) => order[x.status] - order[y.status] || y.hurt_share - x.hurt_share);
-    $("#places").replaceChildren(...hurt.map((p) => row(p.name, p.status === "isolated" ? "cut off" : "delayed", p.status === "isolated" ? "crit" : "bad",
-      p.status === "isolated" ? `${p.cut_share}% of its streets have no way to hospital` : `${p.hurt_share}% of its streets are cut or 5+ min slower`,
-      () => flyTo(p.lat, p.lon, 0.3))));
+    const kind = {
+      flooded: (p) => ["under water", "crit", `${p.under}% of its streets are flooded: send boats`],
+      isolated: (p) => ["cut off", "crit", `${p.cut_share}% of its dry streets have no way to hospital`],
+      delayed: (p) => ["delayed", "bad", `${p.hurt_share}% of its streets are cut or 5+ min slower`],
+    };
+    $("#places").replaceChildren(...hurt.map((p) => {
+      const [tag, tone, detail] = kind[p.status](p);
+      return row(p.name, tag, tone, detail, () => flyTo(p.lat, p.lon, 0.3));
+    }));
     if (!hurt.length) $("#places").append(el("li", "None. Every area still has a quick way to hospital.", "empty"));
-    const names = { hospital: "hospitals", school: "schools", market: "markets", pharmacy: "pharmacies" };
+    const crowd = [...a.crowding.hospitals.map((h) => ({ ...h, title: h.name, say: "street corners now head here" })),
+      ...a.crowding.bridges.map((b) => ({ ...b, title: `${b.name}, ${b.near}`, say: "trips now cross here" }))];
+    $("#crowdBox").hidden = !crowd.length;
+    $("#crowd").replaceChildren(...crowd.map((c) => row(c.title, c.before >= 50 ? `${(c.now / c.before).toFixed(1)}× usual` : "new route", "bad",
+      `${c.now.toLocaleString("en-IN")} ${c.say}, usually ${c.before.toLocaleString("en-IN")}`, () => flyTo(c.lat, c.lon, 0.3))));
+    const names = { hospital: ["hospital", "hospitals"], school: ["school", "schools"], market: ["market", "markets"], pharmacy: ["pharmacy", "pharmacies"] };
     const gone = Object.entries(m.inaccessible).filter(([, n]) => n);
-    $("#inaccessible").replaceChildren(...(gone.length ? gone.map(([k, n]) => { const s = el("span"); s.append(el("b", n), names[k] || k); return s; }) : ["None"]));
+    $("#inaccessible").replaceChildren(...(gone.length ? gone.map(([k, n]) => { const s = el("span"); s.append(el("b", n), " " + (names[k]?.[n === 1 ? 0 : 1] || k)); return s; }) : ["None"]));
+  },
+  async who() {
+    const key = JSON.stringify([S.level, [...S.damaged], payload().closed_routes]);
+    if (this.whoKey === key) return;
+    this.whoKey = key;
+    try {
+      const { rows } = await api("/api/equity", payload());
+      if (this.whoKey !== key) return;
+      table($("#who"), ["", "≤ 30 min", "dry day", "areas hit"],
+        rows.map((r) => [r.label, num(r.within30, "%"), num(r.within30_normal, "%"), num(r.affected)]), rows.findIndex((r) => r.profile === S.profile));
+    } catch { this.whoKey = null; }
   },
   draw(now, dt) {
     const st = S.assess || this.last;
@@ -195,13 +219,14 @@ async function report(lat, lon) {
     for (const e of found.edges) S.damaged.add(e);
     await refresh();
     toast(`ARGUS (${found.source}): “${found.description}” Closed ${found.road}. ${found.alert || ""}`, 11000);
-  } else toast(`ARGUS (${found.source}): “${found.description}” Road stays open.`, 9000);
+  } else toast(`ARGUS (${found.source}): “${found.description}” ` + (found.road_blocked ? "No mapped street within 90 m, so nothing was closed. Click nearer the road."
+    : found.clear ? "Noted as passable." : "Cannot tell whether the road is passable. A person should check; the map is unchanged."), 11000);
 }
 
 /* =================================================================== recover */
 desks.recover = {
-  legend: [[C.ice, "reopened by crews"], ["#fff", "medical camp", true], ["#fff", "shuttle"], ...ROAD_LEGEND],
-  after: null, opened: new Set(), camps: [], shuttles: [], bursts: [], compare: null, mark: null, flow: null,
+  legend: [[C.ice, "reopened by crews / boat"], ["#fff", "medical camp", true], ["#fff", "shuttle"], ...ROAD_LEGEND],
+  after: null, opened: new Set(), camps: [], shuttles: [], boats: [], bursts: [], compare: null, mark: null, flow: null,
   open() { return this.opened; },
   colour(e, open) { return roadState(this.after || S.assess, e, open); },
   paint() {
@@ -211,7 +236,7 @@ desks.recover = {
     if (this.compare) { const before = this.compare.before; paintRoads(beforeLayer, (e) => roadState(before, e)); markDamage(beforeLayer); }
   },
   reset() {
-    Object.assign(this, { after: null, opened: new Set(), camps: [], shuttles: [], bursts: [], compare: null, mark: null });
+    Object.assign(this, { after: null, opened: new Set(), camps: [], shuttles: [], boats: [], bursts: [], compare: null, mark: null });
     $("#actions").replaceChildren(); $("#compare").replaceChildren(); $("#links").replaceChildren();
     $("#swipe").hidden = true; $("#recover").disabled = false;
   },
@@ -222,34 +247,46 @@ desks.recover = {
     this.reset();
     const before = S.assess, id = requestId, budget = +$("#budget").value;
     $("#recover").disabled = true;
-    $("#actions").append(el("li", "Testing thousands of crew orders…", "empty"));
+    $("#actions").append(el("li", "Trying road repairs, medical camps, shuttles and boats…", "empty"));
     try {
       const res = await api("/api/recover", { ...payload(), budget });
       if (id !== requestId) return;
       unpack(res.after);
+      comparison(res); // the payoff first; the actions then play out under it
+      api("/api/compare", { ...payload(), budget }).then((more) => id === requestId &&
+        comparison({ ...res, compare: { ...res.compare, ...more } }), () => {});
       $("#actions").replaceChildren();
       home(900);
       const opened = new Set(res.opened);
       for (const a of res.actions) {
         await sleep(550);
         if (id !== requestId) return;
-        const gain = a.reconnected > 0 ? `reconnects ${a.reconnected} junctions` : "faster care";
+        const gain = a.reconnected > 0 ? `reconnects ${a.reconnected} street corners` : a.gain > 0 ? "faster care" : "rejoins cut-off streets";
         const [title, detail] = a.type === "corridor" ? [`Reopen ${a.name}`, `${a.near} · ${a.metres} m · ${gain}`]
           : a.type === "camp" ? ["Set up a medical camp", `${a.near} · ${gain}`]
+          : a.type === "boat" ? ["Put a rescue boat across", `${a.near} · ${a.metres} m of water · rejoins ${a.size.toLocaleString("en-IN")} street corners`]
           : ["Run a shuttle to hospital", `from ${a.near}, ${a.km} km · ${gain}`];
         $("#actions").append(row(title, `${a.cost} u`, "", detail, () => flyTo(a.lat, a.lon, 0.32)));
         if (a.type === "corridor") a.edges.forEach((e) => opened.has(e) && this.opened.add(e));
         if (a.type === "camp") this.camps.push([a.lat, a.lon]);
         if (a.type === "shuttle") this.shuttles.push(a.path);
+        if (a.type === "boat") this.boats.push(a.path);
         this.bursts.push({ lat: a.lat, lon: a.lon, born: performance.now() });
         dirty = true;
       }
       if (!res.actions.length) $("#actions").append(el("li", "No action within this budget improves access.", "empty"));
       this.opened = opened; this.after = res.after; dirty = true;
-      comparison(res);
+      headline();
       this.start(before);
     } catch (err) { $("#actions").replaceChildren(); toast(err.message); }
     finally { $("#recover").disabled = false; }
+  },
+  status() {
+    const m = this.after?.metrics;
+    if (!m) return null;
+    const was = this.before?.metrics;
+    return [`After the plan: ${m.affected} ${m.affected === 1 ? "area" : "areas"} hit${was ? `, was ${was.affected}` : ""}`,
+      `${m.isolated} cut off · ${m.connected.hospital}% of dry streets reach a hospital`, m.affected > 0];
   },
   start(before) {
     this.before = before;
@@ -272,7 +309,15 @@ desks.recover = {
   drawPlan(now) {
     ctx.save(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.setLineDash([9, 7]); ctx.lineDashOffset = -now / 40;
     for (const path of this.shuttles) { ctx.beginPath(); path.forEach((p, i) => ctx[i ? "lineTo" : "moveTo"](...screenLL(...p))); ctx.stroke(); }
+    ctx.strokeStyle = C.ice; ctx.lineWidth = 3; ctx.setLineDash([3, 6]); ctx.lineCap = "round";
+    for (const path of this.boats) { ctx.beginPath(); path.forEach((p, i) => ctx[i ? "lineTo" : "moveTo"](...screenLL(...p))); ctx.stroke(); }
     ctx.restore();
+    for (const path of this.boats) {
+      const [a, b] = path.map((p) => screenLL(...p)), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
+      ctx.fillStyle = C.ice;
+      for (const [px, py] of [a, b]) { ctx.beginPath(); ctx.arc(px, py, 3.5, 0, 7); ctx.fill(); }
+      label("Boat", x, y - 8, C.ice, 10, 700);
+    }
     for (const p of this.camps) {
       const [x, y] = screenLL(...p);
       ctx.fillStyle = "#000"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5;
@@ -319,24 +364,45 @@ desks.recover = {
 };
 
 function comparison(res) {
-  const names = { argus: "ARGUS plan", shortest: "Shortest first", random: "Random repairs", none: "Do nothing" };
-  const keys = Object.keys(names), box = $("#compare");
-  box.replaceChildren(el("h3", "Same budget, four ways"));
+  const box = $("#compare"), c = res.compare, m = c.argus;
+  box.replaceChildren(el("h3", "Before and after"));
+  const facts = el("table", null, "grid");
+  const all = (pick) => ["normal", "none", "argus"].map(pick);
+  table(facts, ["", "dry day", "flood, no action", "with this plan"], [
+    ["areas cut off", ...all((k) => num(c[k].isolated))],
+    ["areas hit", ...all((k) => num(c[k].affected))],
+    ["dry street corners with no way to hospital", ...all((k) => num(c[k].stranded))],
+    ["minutes to hospital, slowed streets", ...all((k) => num(res.trip[k]))],
+    ["streets reaching a hospital", ...all((k) => num(c[k].connected.hospital, "%"))],
+    ["streets reaching a school", ...all((k) => num(c[k].connected.school, "%"))],
+    ["streets reaching a market", ...all((k) => num(c[k].connected.market, "%"))],
+    ["city joined by road or boat", ...all((k) => num(c[k].network_connected, "%"))],
+  ]);
+  facts.classList.add("result");
+  box.append(facts);
+  const gained = m.network_connected - c.none.network_connected;
+  const say = [`${res.spent} of ${res.budget} units used.`];
+  if (gained >= 0.5) say.push(`Network connectivity improves by ${gained.toFixed(1)} points.`);
+  if (c.none.flooded) say.push(`${c.none.flooded}% of street corners are under water: no repair reopens those, their people need rescue.`);
+  box.append(el("p", say.join(" "), "say"));
+
+  const names = { argus: "ARGUS plan", biggest: "Biggest group first", roads: "Road repairs only", shortest: "Shortest first", random: "Random repairs", none: "Do nothing" };
+  const keys = Object.keys(names).filter((k) => c[k]);
+  box.append(el("h3", "Same budget, other strategies"));
   const t = el("table", null, "grid");
-  table(t, ["", "reach care", "≤ 30 min", "areas hit"], keys.map((k) => {
-    const m = res.compare[k];
-    return [names[k], num(m.connected.hospital, "%"), num(m.within30, "%"), num(m.affected)];
-  }), 0);
+  table(t, ["", "≤ 30 min", "areas hit", "joined"], keys.map((k) =>
+    [names[k], num(c[k].within30, "%"), num(c[k].affected), num(c[k].network_connected, "%")]), 0);
   box.append(t);
   const bars = el("div", null, "bars");
-  bars.append(el("h4", "Streets cut off or 5+ min slower, % (lower is better)"));
-  const top = Math.max(0.1, ...keys.map((k) => res.compare[k].slower));
+  bars.append(el("h4", "Dry street corners with no way to hospital (lower is better)"));
+  const top = Math.max(1, ...keys.map((k) => c[k].stranded));
   for (const k of keys) {
     const line = el("div", null, "bar" + (k === "argus" ? " us" : "")), track = el("div"), fill = el("i");
-    track.append(fill); line.append(el("span", names[k]), track, el("b", `${res.compare[k].slower}%`)); bars.append(line);
-    requestAnimationFrame(() => requestAnimationFrame(() => (fill.style.width = `${(res.compare[k].slower / top) * 100}%`)));
+    track.append(fill); line.append(el("span", names[k]), track, el("b", Math.round(c[k].stranded).toLocaleString("en-IN"))); bars.append(line);
+    requestAnimationFrame(() => requestAnimationFrame(() => (fill.style.width = `${(c[k].stranded / top) * 100}%`)));
   }
-  box.append(bars, el("p", `${res.budget} units offered, ${res.spent} used by ARGUS. Baselines repair roads only.`, "fine"));
+  const waiting = c.biggest ? "" : " Two more baselines are still being computed.";
+  box.append(bars, el("p", `“Biggest group first” has the same camps, shuttles and boats; shortest and random only repair roads. Where a simple rule does better on a row, the table shows it.${waiting}`, "fine"));
 }
 
 async function rank() {
@@ -352,14 +418,17 @@ async function rank() {
       flyTo(link.lat, link.lon, 0.5);
     };
     $("#links").replaceChildren(...links.map((link, i) => {
-      const li = row(`${i + 1}. ${link.name}`, `${link.metres} m`, "dim",
-        `${link.near} · ${flooded ? "reconnects" : "if lost, cuts off"} ${link.junctions} junctions`, () => pick(link, li));
+      const effect = link.junctions > 0 ? `${flooded ? "reconnects" : "if lost, cuts off"} ${link.junctions} street corners` : flooded ? "shortens trips" : "if lost, trips get longer";
+      const others = (link.areas || []).filter((n) => n !== link.near);
+      const areas = others.length ? ` · also ${others.join(", ")}` : "";
+      const li = row(`${i + 1}. ${link.name}`, link.route ? "transit" : `${link.metres} m`, "dim",
+        `${link.near ? `${link.near} · ` : ""}${effect}${areas}`, () => !link.route && pick(link, li));
       return li;
     }));
     if (!links.length) $("#links").append(el("li", "No single link changes access in this scenario.", "empty"));
-    else desks.recover.mark = links[0].edges;
+    else desks.recover.mark = links.find((l) => !l.route)?.edges || null;
   } catch (err) { toast(err.message); }
-  finally { button.disabled = false; button.textContent = "Rank bridges and roads"; }
+  finally { button.disabled = false; button.textContent = "Rank bridges, roads and routes"; }
 }
 
 /* =================================================================== warn */
@@ -418,6 +487,7 @@ desks.warn = {
     }));
   },
   status() {
+    if (!broken()) return ["No warnings. The river is normal.", "Raise the river to see who loses care first, and when.", false];
     if (!this.data) return null;
     const due = this.due(), now = due.filter((p) => p.hours <= 0).length, next = due.find((p) => p.hours > 0);
     const main = now ? `Warn ${now} ${now > 1 ? "areas" : "area"} now` : next ? `First area loses care in ${spell(next.hours)}` : "No area loses care";
@@ -504,9 +574,12 @@ desks.rescue = {
     } catch (err) { this.key = null; toast(err.message); }
   },
   status() {
+    if (!broken()) return ["No flood, towers up", "Raise the river to see who needs help when the network fails.", false];
     if (!this.mesh) return [this.key ? "Modelling the phone mesh" : "SOS and rescue", S.online ? "Placing phones along every street" : "Needs the planner. The Am I safe? screen works offline.", false];
     const m = this.mesh;
-    return [`${num(m.after, "%")} of phones in danger can be heard`, `${m.posts.length} relief posts proposed · ${m.phones.toLocaleString("en-IN")} phones, all simulated`, false];
+    const half = m.timeline.find((t) => t.minutes === 30);
+    return [`Towers down: ${num(half?.share, "%")} of SOS calls still get out in 30 min`,
+      `Carried phone to phone, against ${num(m.before, "%")} from phones alone · ${m.phones.toLocaleString("en-IN")} phones, all simulated`, false];
   },
   render() {
     const m = this.mesh, plan = this.plan;
@@ -610,7 +683,8 @@ function curve(points, moving) {
 function sosReport(box, res) {
   const steps = el("div", null, "steps");
   const line = (bold, text, bad) => { const p = el("p", null, bad ? "bad" : ""); p.append(el("b", bold), ` ${text}`); steps.append(p); };
-  line("SOS sent", res.message);
+  line("SIMULATION.", "Nothing was sent to anyone. Real emergency: 112.", true);
+  line("Test SOS", res.message);
   line(`${res.phones_reached} phones`, "relayed it over Bluetooth");
   if (res.heard) {
     const s = res.satellite;
@@ -630,9 +704,39 @@ function bindDesks() {
   $("#busOff").onclick = () => { toggle("busOff", "#busOff", !S.busOff); refresh(); };
   $("#damage").onclick = () => desks.flood.setAim("damage");
   $("#pin").onclick = () => desks.flood.setAim("report");
+  $("#bridges").onclick = async () => {
+    const button = $("#bridges");
+    button.disabled = true;
+    try {
+      const { links } = await api("/api/critical", { water_level: 0, closed_edges: [], closed_routes: [], profile: S.profile });
+      const hit = links.filter((l) => l.bridge && !l.edges.every((e) => S.damaged.has(e))).slice(0, 3);
+      if (!hit.length) return toast("Those bridges are already down. Press Reset to start again.");
+      for (const l of hit) for (const e of l.edges) S.damaged.add(e);
+      desks.flood.last = null; refresh();
+      toast(`Failed: ${hit.map((l) => l.name).join(", ")}. On a dry day these carry the most access.`);
+    } catch (err) { toast(err.message); }
+    finally { button.disabled = false; }
+  };
+  $("#loadScenario").onclick = () => $("#scenarioFile").click();
+  $("#scenarioFile").onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      if (file.size > 200000) throw new Error("that file is too large");
+      const text = JSON.parse(await file.text()), s = await api("/api/load", text);
+      S.damaged = new Set(s.closed_edges); S.routesOff = new Set(s.closed_routes);
+      toggle("metroOff", "#metroOff", false); toggle("busOff", "#busOff", false);
+      S.profile = s.profile; $("#profile").value = s.profile; desks.flood.last = null;
+      home(700); setLevel(s.water_level);
+      const many = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+      toast(`Loaded: river +${s.water_level} m, ${many(s.closed_edges.length, "road segment")} and ${many(s.closed_routes.length, "route")} closed.`);
+    } catch (err) { toast(`Could not load the scenario: ${err.message}`); }
+  };
   $("#reset").onclick = () => {
-    S.damaged = new Set(); pins = [];
+    S.damaged = new Set(); S.routesOff = new Set(); pins = [];
     toggle("metroOff", "#metroOff", false); toggle("busOff", "#busOff", false);
+    S.profile = $("#profile").options[0].value; $("#profile").value = S.profile; desks.flood.last = null;
     home(700); setLevel(0);
   };
   $("#photo").onchange = () => {

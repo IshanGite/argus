@@ -23,17 +23,31 @@ PROMPT = (
     '"severity": "none" or "shallow" or "deep", "description": "one short factual sentence about the road"}. '
     "road_blocked is true only if water, debris or damage stops people or vehicles from passing."
 )
-FLOOD_WORDS = re.compile(r"flood|water\s*logg|waterlogg|submerg|under\s*water|inundat|overflow", re.I)
-BLOCK_WORDS = re.compile(r"block|closed|collapse|submerg|under\s*water|impassable|washed|deep", re.I)
-CLEAR_WORDS = re.compile(r"\b(no|not|cleared|receded|open again|reopened)\b", re.I)
+# Keyword rules for a typed note, in English, Hindi and Marathi. They never guess "open": a road counts as
+# passable only when the note says so outright, and anything unclear is left for a person to check.
+def words(*patterns: str) -> re.Pattern:
+    return re.compile("|".join(patterns), re.I)
+
+
+BROKEN = words(r"washed\s*(away|out)", r"collaps", r"broken", r"caved", r"gave way", r"swept",
+               "टूट", "तुट", "तुटला", "बह गय", "बह गई", "वाहून गे", "खचल", "ढह")
+BLOCKED = words(r"block", r"closed", r"impassable", r"not\s+passable", r"can\s*(no|')?t\s+(pass|cross|get through|go)",
+                r"cannot\s+(pass|cross|get through|go)", r"no way through", r"submerg", r"under\s*water", r"\bdeep\b",
+                r"stuck", r"not\s+(clear|open)", "बंद", "बन्द", "अडक", "अडथळा", "डूब", "बुड", "जलमग्न")
+CLEAR = words(r"(?<!not )(?<!un)\b(passable|reopened)\b", r"open again", r"road (is )?(now )?(clear|open)\b",
+              r"(has|have) (been )?cleared", r"water (has )?receded", r"\bno (water|flood)", r"not flooded",
+              "रास्ता खुला", "पानी उतर", "रस्ता सुरू", "रस्ता मोकळा", "पाणी ओसर")
+WATER = words(r"flood", r"water", r"inundat", r"overflow", "बाढ", "पानी", "पाणी", "पूर आ")
 
 
 def classify_text(text: str) -> dict:
-    cleared = bool(CLEAR_WORDS.search(text))
-    flooded = bool(FLOOD_WORDS.search(text)) and not cleared
-    blocked = bool(BLOCK_WORDS.search(text)) and not cleared
-    return {"flooded": flooded, "road_blocked": blocked,
-            "severity": "deep" if blocked else ("shallow" if flooded else "none"),
+    broken, blocked_word = bool(BROKEN.search(text)), bool(BLOCKED.search(text))
+    clear = bool(CLEAR.search(text)) and not broken and not re.search(r"not\s+(yet\s+)?(clear|open|passable)", text, re.I)
+    blocked = broken or (blocked_word and not clear)
+    flooded = bool(WATER.search(text)) and not clear
+    return {"flooded": flooded, "road_blocked": blocked, "clear": clear and not blocked,
+            "review": not blocked and not clear,
+            "severity": "deep" if blocked else ("unknown" if not clear else "none"),
             "description": text.strip() or "No description given.", "source": "keyword rules on the typed note"}
 
 
@@ -46,7 +60,8 @@ def analyse(image: bytes | None, note: str = "") -> dict:
             })
             reply.raise_for_status()
             found = json.loads(reply.json()["response"])
-            return {"flooded": bool(found.get("flooded")), "road_blocked": bool(found.get("road_blocked")),
+            blocked = bool(found.get("road_blocked")) or classify_text(note)["road_blocked"]
+            return {"flooded": bool(found.get("flooded")), "road_blocked": blocked, "clear": not blocked, "review": False,
                     "severity": str(found.get("severity", "none")),
                     "description": str(found.get("description", ""))[:240],
                     "source": f"{MODEL} running locally"}

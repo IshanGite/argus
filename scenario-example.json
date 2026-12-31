@@ -1,0 +1,18 @@
+{
+  "label": "Example: a flood with two extra failures",
+  "water_level": 5,
+  "closed_names": [
+    "Holkar Bridge"
+  ],
+  "closed_points": [
+    {
+      "lat": 18.5074,
+      "lon": 73.8407,
+      "radius_m": 90
+    }
+  ],
+  "closed_routes": [
+    "81"
+  ],
+  "profile": "resident"
+}
