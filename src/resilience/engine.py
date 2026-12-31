@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -16,7 +17,7 @@ from scipy.sparse import coo_matrix, csr_matrix
 from scipy.sparse.csgraph import connected_components, dijkstra
 from scipy.spatial import cKDTree
 
-SNAPSHOT = Path(__file__).resolve().parent / "snapshot" / "pune.json.gz"
+SNAPSHOT = Path(os.environ.get("ARGUS_SNAPSHOT") or Path(__file__).resolve().parent / "snapshot" / "pune.json.gz")
 
 KINDS = ("hospital", "school", "market")
 PASSABLE_DEPTH = 0.3          # water this deep stops people and ordinary vehicles (m)
@@ -38,16 +39,24 @@ MAIN_ROADS = {"motorway", "trunk", "primary", "secondary"}
 PROFILES = {
     "resident": {"label": "Resident (walk + transit)", "walk_kmh": 4.8, "vehicle": False, "unlit": 1.0},
     "reduced": {"label": "Reduced mobility (slow walk + transit)", "walk_kmh": 2.8, "vehicle": False, "unlit": 1.0},
-    "night": {"label": "Night safety (avoids unlit streets)", "walk_kmh": 4.8, "vehicle": False, "unlit": 2.0},
+    "night": {"label": "Night (prefers main roads and streets mapped as lit)", "walk_kmh": 4.8, "vehicle": False, "unlit": 2.0},
     "ambulance": {"label": "Emergency vehicle (road only)", "walk_kmh": None, "vehicle": True, "unlit": 1.0},
 }
 
+SURGE = 1.25                  # a hospital or bridge counts as crowded at this multiple of a normal day
+SURGE_MIN = 100               # ...and only if it takes at least this many more junctions
+
 CAMP_SPACING_M = 700.0        # a new medical camp must be at least this far from the others
+BOAT_KMH, BOAT_WAIT = 6.0, 10.0   # rescue boat shuttling across flood water
+BOAT_REACH = 800.0            # longest crossing one boat team works (m)
+BOAT_WATER = 0.4              # a boat is only proposed if this much of the straight line is under water
+NETWORK_WEIGHT = 0.1          # planner objective: access score + this x % of the city still joined up
 
 # Recovery costs in "crew units".
 METRES_PER_UNIT = 100.0       # reopen 100 m of shallow flooded road (barriers + pumps)
 CAMP_COST = 5.0               # temporary medical camp on dry ground
 SHUTTLE_BASE, SHUTTLE_KM = 2.0, 0.5
+BOAT_COST, BOAT_PER_100M = 4.0, 0.5
 MAX_PUMP_DEPTH = 2.5          # deeper water cannot be held back by temporary works
 
 
@@ -64,6 +73,7 @@ class Plan:
     opened: set = field(default_factory=set)         # edges restored by temporary works
     camps: list = field(default_factory=list)        # node ids of temporary medical camps
     shuttles: list = field(default_factory=list)     # [{"nodes": [...], "edges": [...]}]
+    boats: list = field(default_factory=list)        # [{"a": node, "b": node, "m": metres}]
 
 
 class City:
@@ -83,10 +93,14 @@ class City:
         main = np.isin(self.cls, list(MAIN_ROADS))
         # OSM lighting tags are sparse: untagged main roads count as lit, other untagged streets do not.
         self.unlit = (lit == -1) | ((lit == 0) & ~main)
+        self.tagged_lit = lit == 1
         self.drive_kmh = np.array([DRIVE_KMH.get(c, 18) for c in self.cls], dtype=float)
         self.n, self.m = len(self.lat), len(self.u)
 
         grid = data["grid"]
+        # water level above which each ground cell floods, used to check that a boat would be on water
+        self.cells = (np.array(grid["threshold_dm"]).reshape(grid["shape"]) / 10, grid["xmin"], grid["ymin"],
+                      grid["cell"]) if "threshold_dm" in grid else None
         self.mx, self.my, self.lat0, self.lon0 = grid["mx"], grid["my"], grid["lat0"], grid["lon0"]
         self.x, self.y = (self.lon - self.lon0) * self.mx, (self.lat - self.lat0) * self.my
         self.tree = cKDTree(np.c_[self.x, self.y])
@@ -112,6 +126,10 @@ class City:
         self.place_size = np.bincount(self.node_place, minlength=len(self.places))
         self._base_cache: dict = {}
         self._normal_cache: dict = {}
+        self._trips_cache: dict = {}
+        self._links_cache: dict = {}
+        self._crossings = None
+        self._only_ways = None
 
     # ------------------------------------------------------------------ failures
     def nearest_node(self, lat: float, lon: float) -> int:
@@ -147,6 +165,36 @@ class City:
     # ------------------------------------------------------------------ travel graph
     def travel_graph(self, sc: Scenario, plan: Plan | None = None):
         """Directed graph of minutes: road junctions first, then one node per transit stop."""
+        src, dst, cost, labels = self.links(sc, plan)
+        labels, extra = list(labels), []
+        size = self.n + len(labels)
+        if plan:
+            for k, shuttle in enumerate(plan.shuttles):
+                minutes = shuttle["km"] / SHUTTLE_KMH * 60
+                for direction in (1, -1):
+                    stops = shuttle["stops"][::direction]
+                    for i, stop in enumerate(stops):
+                        extra += [(stop, size + i, SHUTTLE_WAIT), (size + i, stop, 0.05)]
+                        labels.append((f"Shuttle {k + 1}", "shuttle", stop))
+                    extra.append((size, size + 1, minutes))
+                    size += len(stops)
+            if not PROFILES[sc.profile]["vehicle"]:
+                for boat in plan.boats:
+                    minutes = BOAT_WAIT + boat["m"] / (BOAT_KMH * 1000 / 60)
+                    extra += [(boat["a"], boat["b"], minutes), (boat["b"], boat["a"], minutes)]
+        if extra:
+            more = np.array(extra, float)
+            src, dst = np.r_[src, more[:, 0].astype(int)], np.r_[dst, more[:, 1].astype(int)]
+            cost = np.r_[cost, more[:, 2]]
+        graph = csr_matrix((np.maximum(cost, 1e-4), (src, dst)), shape=(size, size))
+        return graph, labels
+
+    def links(self, sc: Scenario, plan: Plan | None = None):
+        """Road and public transport links that work in this scenario (kept for reuse)."""
+        opened = frozenset(plan.opened) if plan else frozenset()
+        key = (sc.profile, sc.water_level, frozenset(sc.closed_edges), frozenset(sc.closed_routes), opened)
+        if key in self._links_cache:
+            return self._links_cache[key]
         profile = PROFILES[sc.profile]
         closed = self.closed_mask(sc, plan)
         open_edges = np.flatnonzero(~closed)
@@ -156,56 +204,57 @@ class City:
         else:
             minutes = self.length[open_edges] / (profile["walk_kmh"] * 1000 / 60)
             minutes = minutes * np.where(self.unlit[open_edges], profile["unlit"], 1.0)
-        src, dst, cost = [u, v], [v, u], [minutes, minutes]
         labels = []
         extra_src, extra_dst, extra_cost = [], [], []
         size = self.n
-
-        def add_route(label, mode, stops, hop_ok, hop_min, wait):
-            nonlocal size
-            first = size
+        for route in [] if profile["vehicle"] else self.routes:
+            if route["name"] in sc.closed_routes:
+                continue
+            metro = route["mode"] == "metro"
+            speed, wait = (METRO_KMH, METRO_WAIT) if metro else (BUS_KMH, BUS_WAIT)
+            wait = route.get("wait", wait)
+            stops = route["stops"]
+            if metro:
+                ok = [not (self.station_closed(a, sc) or self.station_closed(b, sc))
+                      for a, b in zip(stops, stops[1:])]
+            else:
+                ok = [not (hop["edges"] and closed[hop["edges"]].any()) for hop in route["hops"]]
             for i, stop in enumerate(stops):
-                extra_src.extend((stop, first + i))
-                extra_dst.extend((first + i, stop))
+                extra_src.extend((stop, size + i))
+                extra_dst.extend((size + i, stop))
                 extra_cost.extend((wait, 0.05))
-                labels.append((label, mode, stop))
-            for i, ok in enumerate(hop_ok):
-                if ok:
-                    extra_src.append(first + i)
-                    extra_dst.append(first + i + 1)
-                    extra_cost.append(hop_min[i])
+                labels.append((route["name"], route["mode"], stop))
+            for i, usable in enumerate(ok):
+                if usable:
+                    extra_src.append(size + i)
+                    extra_dst.append(size + i + 1)
+                    extra_cost.append(route["hops"][i]["km"] / speed * 60)
             size += len(stops)
 
-        if not profile["vehicle"]:
-            for route in self.routes:
-                if route["name"] in sc.closed_routes:
-                    continue
-                metro = route["mode"] == "metro"
-                speed, wait = (METRO_KMH, METRO_WAIT) if metro else (BUS_KMH, BUS_WAIT)
-                stops = route["stops"]
-                if metro:
-                    ok = [not (self.station_closed(a, sc) or self.station_closed(b, sc))
-                          for a, b in zip(stops, stops[1:])]
-                else:
-                    ok = [not (hop["edges"] and closed[hop["edges"]].any()) for hop in route["hops"]]
-                add_route(route["name"], route["mode"], stops, ok,
-                          [hop["km"] / speed * 60 for hop in route["hops"]], wait)
-        if plan:
-            for k, shuttle in enumerate(plan.shuttles):
-                minutes_ = shuttle["km"] / SHUTTLE_KMH * 60
-                for direction in (1, -1):
-                    stops = shuttle["stops"][::direction]
-                    add_route(f"Shuttle {k + 1}", "shuttle", stops, [True], [minutes_], SHUTTLE_WAIT)
-
-        src = np.concatenate(src + [np.array(extra_src, int)])
-        dst = np.concatenate(dst + [np.array(extra_dst, int)])
-        cost = np.concatenate(cost + [np.array(extra_cost, float)])
+        src = np.concatenate([u, v, np.array(extra_src, int)])
+        dst = np.concatenate([v, u, np.array(extra_dst, int)])
+        cost = np.concatenate([minutes, minutes, np.array(extra_cost, float)])
         # keep the fastest of any parallel links
         order = np.lexsort((cost, dst, src))
         src, dst, cost = src[order], dst[order], cost[order]
         keep = np.r_[True, (src[1:] != src[:-1]) | (dst[1:] != dst[:-1])]
-        graph = csr_matrix((np.maximum(cost[keep], 1e-4), (src[keep], dst[keep])), shape=(size, size))
-        return graph, labels
+        if len(self._links_cache) >= 8:
+            self._links_cache.pop(next(iter(self._links_cache)))
+        self._links_cache[key] = (src[keep], dst[keep], cost[keep], labels)
+        return self._links_cache[key]
+
+    def network(self, sc: Scenario, plan: Plan | None, closed: np.ndarray, wet: np.ndarray):
+        """Which dry junctions are joined to each other, and the share in the biggest piece (%)."""
+        a, b = self.u[~closed], self.v[~closed]
+        if plan and plan.boats and not PROFILES[sc.profile]["vehicle"]:
+            a = np.r_[a, [boat["a"] for boat in plan.boats]].astype(int)
+            b = np.r_[b, [boat["b"] for boat in plan.boats]].astype(int)
+        adj = coo_matrix((np.ones(len(a)), (a, b)), shape=(self.n, self.n))
+        _, labels = connected_components(adj, directed=False)
+        labels = np.where(wet, -1, labels)
+        dry = labels[labels >= 0]
+        main = np.bincount(dry).argmax() if len(dry) else -2
+        return labels, main, float((labels == main).mean()) * 100
 
     def times_to(self, graph, targets: np.ndarray, wet: np.ndarray) -> np.ndarray:
         """Minutes from every junction to the nearest target (inf if unreachable)."""
@@ -230,6 +279,67 @@ class City:
         step[(step < 0) | wet] = -1
         return step.astype(np.int32)
 
+    # ------------------------------------------------------------------ crowding
+    def trips(self, graph, targets: np.ndarray, wet: np.ndarray) -> tuple[dict, np.ndarray]:
+        """Send one trip from every junction along its fastest way to care, and count
+        how many arrive at each hospital and how many cross each road segment."""
+        targets = targets[~wet[targets]]
+        load = np.zeros(len(self.u))
+        if len(targets) == 0:
+            return {}, load
+        dist, pred, _ = dijkstra(graph.T.tocsr(), indices=targets, min_only=True, return_predecessors=True)
+        count = np.zeros(len(dist))
+        count[: self.n] = np.isfinite(dist[: self.n]) & ~wet
+        count, parent = count.tolist(), pred.tolist()
+        order = np.argsort(dist)  # nearest first, so walk it backwards
+        for node in order[np.isfinite(dist[order])][::-1].tolist():
+            if parent[node] >= 0:
+                count[parent[node]] += count[node]
+        count = np.array(count)
+        # road hops only: a hop to or from a bus or metro stop loads no road
+        walker = np.flatnonzero((pred[: self.n] >= 0) & (pred[: self.n] < self.n))
+        ahead = pred[walker]
+        keys = np.minimum(walker, ahead) * self.n + np.maximum(walker, ahead)
+        mine = np.minimum(self.u, self.v) * self.n + np.maximum(self.u, self.v)
+        order = np.argsort(mine)
+        at = np.minimum(np.searchsorted(mine[order], keys), len(order) - 1)
+        road = mine[order][at] == keys  # a boat crossing is not a road segment
+        np.add.at(load, order[at][road], count[walker][road])
+        return {int(t): float(count[t]) for t in targets}, load
+
+    def crowding(self, sc: Scenario, graph, targets: np.ndarray, wet: np.ndarray) -> dict:
+        """Which hospitals and bridges take on more people than on a normal day."""
+        if sc.profile not in self._trips_cache:
+            dry = Scenario(profile=sc.profile)
+            self._trips_cache[sc.profile] = self.trips(self.travel_graph(dry)[0], self.fac_nodes["hospital"],
+                                                       self.flooded_nodes(dry))
+        if self._crossings is None:
+            self._crossings = self.bridge_groups(np.flatnonzero(self.bridge > 0))
+        usual_arrivals, usual_load = self._trips_cache[sc.profile]
+        arrivals, load = self.trips(graph, targets, wet)
+
+        def surged(now, before):
+            return now - before >= SURGE_MIN and now >= SURGE * before
+
+        names = {}
+        for f in self.facilities:
+            if f["kind"] == "hospital":
+                names.setdefault(f["node"], f["name"])
+        hospitals = [{"name": names.get(node, "Temporary medical camp"), "lat": float(self.lat[node]),
+                      "lon": float(self.lon[node]), "before": int(usual_arrivals.get(node, 0)), "now": int(now)}
+                     for node, now in arrivals.items() if surged(now, usual_arrivals.get(node, 0))]
+        bridges = []
+        for group in self._crossings:
+            now, before = load[group].max(), usual_load[group].max()
+            if surged(now, before):
+                bridges.append({**self.describe(group), "before": int(before), "now": int(now)})
+        extra = lambda item: item["before"] - item["now"]
+        unique = {}
+        for item in sorted(bridges, key=extra):
+            key = (item["name"], item["near"]) if item["name"].startswith("Unnamed") else item["name"]
+            unique.setdefault(key, item)
+        return {"hospitals": sorted(hospitals, key=extra)[:3], "bridges": list(unique.values())[:3]}
+
     # ------------------------------------------------------------------ assessment
     def normal_times(self, profile: str) -> np.ndarray:
         """Minutes to hospital on a normal day, the yardstick for flood damage."""
@@ -249,17 +359,18 @@ class City:
         kinds = KINDS if detail else ("hospital",)
         times = {k: self.times_to(graph, targets[k], wet) for k in kinds}
 
-        open_edges = np.flatnonzero(~closed)
-        adj = coo_matrix((np.ones(len(open_edges)), (self.u[open_edges], self.v[open_edges])),
-                         shape=(self.n, self.n))
-        _, labels = connected_components(adj, directed=False)
-        labels = np.where(wet, -1, labels)
-        dry = labels[labels >= 0]
-        main = np.bincount(dry).argmax() if len(dry) else -2
+        labels, main, joined = self.network(sc, plan, closed, wet)
 
         hospital = times["hospital"]
         cut = ~np.isfinite(hospital)
-        cut_share = np.bincount(self.node_place, weights=cut, minlength=len(self.places)) / np.maximum(self.place_size, 1)
+        # Ground under water cannot be reconnected by a road repair, so it is counted on its own.
+        dry_ground = ~self.flooded_nodes(sc)
+        if not dry_ground.any():
+            dry_ground = np.ones(self.n, bool)
+        dry_size = np.bincount(self.node_place, weights=dry_ground, minlength=len(self.places))
+        cut_share = np.bincount(self.node_place, weights=cut & dry_ground,
+                                minlength=len(self.places)) / np.maximum(dry_size, 1)
+        under = 1 - dry_size / np.maximum(self.place_size, 1)
         reachable = np.where(cut, 0.0, hospital)
         with_access = np.bincount(self.node_place, weights=~cut, minlength=len(self.places))
         place_time = np.bincount(self.node_place, weights=reachable, minlength=len(self.places)) / np.maximum(with_access, 1)
@@ -270,20 +381,30 @@ class City:
         hurt = cut | (extra >= DELAY_MINUTES)
         hurt_share = np.bincount(self.node_place, weights=hurt, minlength=len(self.places)) / np.maximum(self.place_size, 1)
         large = self.place_size >= MIN_PLACE
+        slowed = both & (extra >= 1)  # streets that still get there, only slower
 
         metrics = {
+            "slowed_streets": int(slowed.sum()),
+            "detour_usual": round(float(normal[slowed].mean()), 1) if slowed.any() else None,
+            "detour_now": round(float(hospital[slowed].mean()), 1) if slowed.any() else None,
             "slower": round(float((extra >= DELAY_MINUTES).mean()) * 100, 1),
             "affected": int((large & (hurt_share > AFFECTED_SHARE)).sum()),
             "extra_minutes": round(float(extra[extra >= 1].mean()), 1) if (extra >= 1).any() else 0.0,
-            "connected": {k: round(float(np.isfinite(times[k]).mean()) * 100, 1) for k in kinds},
+            "connected": {k: round(float(np.isfinite(times[k][dry_ground]).mean()) * 100, 1) for k in kinds},
             "within30": round(float((hospital <= 30).mean()) * 100, 1),
             "avg_minutes": {k: (round(float(times[k][np.isfinite(times[k])].mean()), 1)
                                 if np.isfinite(times[k]).any() else None) for k in kinds},
-            "network_connected": round(float((labels == main).mean()) * 100, 1),
+            "network_connected": round(joined, 1),
+            # same people on both sides: those who can still get there, today and on a normal day
+            "usual_minutes": round(float(normal[both].mean()), 1) if both.any() else None,
+            "now_minutes": round(float(hospital[both].mean()), 1) if both.any() else None,
+            "flooded": round(float(wet.mean()) * 100, 1),
+            "stranded": int((cut & dry_ground).sum()),
             "road_open": round(float(self.length[~closed].sum() / self.length.sum()) * 100, 1),
             "closed_km": round(float(self.length[closed].sum()) / 1000, 1),
             "bridges_closed": len(self.bridge_groups(np.flatnonzero(closed & (self.bridge > 0)))),
-            "isolated": int((large & (cut_share > ISOLATED_SHARE)).sum()),
+            "isolated": int((large & (under <= 0.5) & (cut_share > ISOLATED_SHARE)).sum()),
+            "submerged_areas": int((large & (under > 0.5)).sum()),
             "cut_off_junctions": int(cut.sum()),
         }
         score = {k: float(np.mean(np.where(np.isfinite(t), 1 - np.minimum(t, HORIZON) / HORIZON, 0)))
@@ -296,13 +417,15 @@ class City:
         for i, place in enumerate(self.places):
             if self.place_size[i] < MIN_PLACE:
                 continue
-            status = "isolated" if cut_share[i] > ISOLATED_SHARE else (
+            status = "flooded" if under[i] > 0.5 else "isolated" if cut_share[i] > ISOLATED_SHARE else (
                 "delayed" if hurt_share[i] > AFFECTED_SHARE else "ok")
             places.append({"name": place["name"], "lat": place["lat"], "lon": place["lon"], "status": status,
                            "cut_share": round(float(cut_share[i]) * 100),
+                           "under": round(float(under[i]) * 100),
                            "hurt_share": round(float(hurt_share[i]) * 100),
                            "minutes": round(float(place_time[i]), 1) if with_access[i] else None})
         # a facility is stranded if it sits in a pocket holding under a tenth of the city
+        dry = labels[labels >= 0]
         pocket = np.bincount(dry, minlength=1) < 0.1 * self.n if len(dry) else np.ones(1, bool)
         facility_status, inaccessible = [], {k: 0 for k in KINDS}
         for f in self.facilities:
@@ -314,7 +437,14 @@ class City:
         return {"metrics": metrics, "places": places, "facilities": facility_status,
                 "closed": np.flatnonzero(closed).tolist(),
                 "next": self.next_steps(graph, targets["hospital"], wet),
+                "crowding": self.crowding(sc, graph, targets["hospital"], wet),
                 "node_minutes": compact_minutes(hospital)}
+
+    def hospital_times(self, sc: Scenario, plan: Plan | None = None) -> np.ndarray:
+        """Minutes from every junction to the nearest hospital or medical camp."""
+        graph, _ = self.travel_graph(sc, plan)
+        targets = np.unique(np.r_[self.fac_nodes["hospital"], np.array(plan.camps if plan else [], int)]).astype(int)
+        return self.times_to(graph, targets, self.flooded_nodes(sc, plan))
 
     def baseline(self, profile: str) -> dict:
         if profile not in self._base_cache:
@@ -348,6 +478,8 @@ class City:
                 points = [self.point(stop), self.point(nxt)]
             elif a < self.n and b < self.n:
                 label, mode, points = "", walk_mode, [self.point(a), self.point(b)]
+                if plan and any({a, b} == {boat["a"], boat["b"]} for boat in plan.boats):
+                    mode = "boat"
             else:
                 continue
             minutes = float(dist[b] - dist[a])
@@ -390,8 +522,12 @@ class City:
         """Rank links by how much access improves if they stay open (or is lost if they fail).
 
         With closures in place: gain from strengthening each closed crossing or road.
-        With nothing closed: loss from losing each bridge.
+        With nothing closed: loss from losing each bridge, each road that is the only way
+        into a pocket of streets, and each bus or metro route.
         """
+        stored = self.data.get("critical", {}).get(sc.profile)
+        if stored is not None and top == 10 and not (sc.water_level or sc.closed_edges or sc.closed_routes):
+            return stored          # the dry-day ranking, worked out once by store_critical
         closed = self.closed_mask(sc)
         base = self.assess(sc, detail=False)
         results = []
@@ -405,18 +541,98 @@ class City:
             for group in groups:
                 after = self.assess(sc, Plan(opened=set(group)), detail=False)
                 results.append((after["access_score"] - base["access_score"],
-                                base["cut_off_junctions"] - after["cut_off_junctions"], group))
+                                base["cut_off_junctions"] - after["cut_off_junctions"], group, None))
         else:
-            for group in self.bridge_groups(np.flatnonzero(self.bridge > 0)):
-                if self.length[group].sum() < 40:
-                    continue
+            groups = [g for g in self.bridge_groups(np.flatnonzero(self.bridge > 0)) if self.length[g].sum() >= 40]
+            groups += self.only_ways_in()
+            for group in groups:
                 after = self.assess(Scenario(closed_edges=set(group), profile=sc.profile,
                                              closed_routes=sc.closed_routes), detail=False)
                 results.append((base["access_score"] - after["access_score"],
-                                after["cut_off_junctions"] - base["cut_off_junctions"], group))
+                                after["cut_off_junctions"] - base["cut_off_junctions"], group, None))
+            for name in sorted({r["name"] for r in self.routes} - set(sc.closed_routes)):
+                after = self.assess(Scenario(profile=sc.profile, closed_routes=sc.closed_routes | {name}), detail=False)
+                results.append((base["access_score"] - after["access_score"],
+                                after["cut_off_junctions"] - base["cut_off_junctions"], [], name))
         results.sort(key=lambda r: (-r[0], -r[1]))
-        return [dict(self.describe(g), gain=round(gain, 3), junctions=int(j))
-                for gain, j, g in results[:top] if gain > 0.0005]
+        now = self.hospital_times(sc)
+        out, seen = [], set()
+        for gain, j, group, route in results:
+            if gain <= 0.0005 or len(out) == top:
+                continue
+            if route:
+                mode = next(r["mode"] for r in self.routes if r["name"] == route)
+                item = {"name": f"{mode.title()} route {route}", "route": route, "edges": [], "metres": 0, "path": []}
+                other = self.hospital_times(Scenario(profile=sc.profile, closed_routes=sc.closed_routes | {route}))
+            else:
+                item = self.describe(group)
+                changed = Plan(opened=set(group)) if closed.any() else None
+                other = self.hospital_times(sc, changed) if changed else self.hospital_times(
+                    Scenario(profile=sc.profile, closed_edges=set(group), closed_routes=sc.closed_routes))
+            if item["name"] in seen:
+                continue
+            seen.add(item["name"])
+            item.update(gain=round(gain, 3), junctions=int(j), areas=self.areas_changed(now, other))
+            out.append(item)
+        return out
+
+    def areas_changed(self, a: np.ndarray, b: np.ndarray) -> list[str]:
+        """Neighbourhoods where at least a fifth of streets gain or lose their way to hospital."""
+        moved = np.isfinite(a) != np.isfinite(b)
+        share = np.bincount(self.node_place, weights=moved, minlength=len(self.places)) / np.maximum(self.place_size, 1)
+        order = np.argsort(-share)
+        return [self.places[i]["name"] for i in order
+                if share[i] >= 0.2 and self.place_size[i] >= MIN_PLACE][:4]
+
+    def only_ways_in(self, smallest: int = 40, top: int = 15) -> list[list[int]]:
+        """Road segments whose loss splits off a pocket of at least `smallest` junctions (graph cut edges)."""
+        if self._only_ways is not None:
+            return self._only_ways
+        near = [[] for _ in range(self.n)]
+        for e, (u, v) in enumerate(zip(self.u.tolist(), self.v.tolist())):
+            near[u].append((v, e))
+            near[v].append((u, e))
+        order, low, size = [-1] * self.n, [0] * self.n, [1] * self.n
+        found, clock = [], 0
+        for root in range(self.n):
+            if order[root] >= 0:
+                continue
+            order[root] = low[root] = clock
+            clock += 1
+            stack, here = [(root, -1, iter(near[root]))], []
+            while stack:
+                node, came, rest = stack[-1]
+                step = next(rest, None)
+                if step is None:
+                    stack.pop()
+                    if stack:
+                        parent = stack[-1][0]
+                        low[parent] = min(low[parent], low[node])
+                        size[parent] += size[node]
+                        if low[node] > order[parent]:
+                            here.append((came, size[node]))
+                    continue
+                other, e = step
+                if e == came:
+                    continue
+                if order[other] >= 0:
+                    low[node] = min(low[node], order[other])
+                else:
+                    order[other] = low[other] = clock
+                    clock += 1
+                    stack.append((other, e, iter(near[other])))
+            found += [(min(part, size[root] - part), e) for e, part in here if self.bridge[e] == 0]
+        found.sort(reverse=True)
+        picked, names = [], set()
+        for part, e in found:
+            if part < smallest or len(picked) == top:
+                break
+            key = self.name[e] or e
+            if key not in names:
+                names.add(key)
+                picked.append([e])
+        self._only_ways = picked
+        return picked
 
     # ------------------------------------------------------------------ recovery
     def repair_cost(self, sc: Scenario, edges: np.ndarray) -> np.ndarray:
@@ -425,8 +641,9 @@ class City:
         units = self.length[edges] / METRES_PER_UNIT * (1 + depth)
         return np.where(depth > MAX_PUMP_DEPTH, np.inf, units)
 
-    def corridors(self, sc: Scenario, plan: Plan, budget: float) -> list[tuple[float, list[int], int]]:
-        """Cheapest closed-road corridors that reconnect each cut-off cluster to a hospital."""
+    def corridors(self, sc: Scenario, plan: Plan, budget: float, rejoin: bool = False) -> list[tuple[float, list[int], int]]:
+        """Cheapest closed-road corridors that reconnect each cut-off cluster to a hospital,
+        or with rejoin=True, to the main road network."""
         closed = self.closed_mask(sc, plan)
         idx = np.flatnonzero(closed)
         cost = np.full(self.m, 1e-6)
@@ -435,8 +652,12 @@ class City:
         u, v, w = self.u[usable], self.v[usable], np.maximum(cost[usable], 1e-6)
         graph = csr_matrix((np.r_[w, w], (np.r_[u, v], np.r_[v, u])), shape=(self.n, self.n))
         wet = self.flooded_nodes(sc, plan)
-        sources = np.unique(np.r_[self.fac_nodes["hospital"], np.array(plan.camps, int)]).astype(int)
-        sources = sources[~wet[sources]]
+        if rejoin:
+            net, main, _ = self.network(sc, plan, closed, wet)
+            sources = np.flatnonzero(net == main)
+        else:
+            sources = np.unique(np.r_[self.fac_nodes["hospital"], np.array(plan.camps, int)]).astype(int)
+            sources = sources[~wet[sources]]
         if len(sources) == 0 or len(idx) == 0:
             return []
         dist, pred, _ = dijkstra(graph, indices=sources, min_only=True, return_predecessors=True)
@@ -490,6 +711,48 @@ class City:
                 picks.append(pick)
         return picks
 
+    def water_share(self, sc: Scenario, a: int, b: int) -> float:
+        """Share of the straight line between two junctions that is under water."""
+        grid, xmin, ymin, cell = self.cells
+        steps = max(2, int(math.hypot(self.x[b] - self.x[a], self.y[b] - self.y[a]) / cell))
+        t = np.linspace(0, 1, steps + 1)[1:-1]
+        col = np.clip(((self.x[a] + t * (self.x[b] - self.x[a]) - xmin) / cell).round().astype(int), 0, grid.shape[1] - 1)
+        row = np.clip(((self.y[a] + t * (self.y[b] - self.y[a]) - ymin) / cell).round().astype(int), 0, grid.shape[0] - 1)
+        return float((grid[row, col] < sc.water_level).mean())
+
+    def boat_candidates(self, sc: Scenario, plan: Plan, times: np.ndarray) -> list[tuple[dict, int]]:
+        """Short crossings over flood water that bring a cut-off pocket, or a split half of the city, back."""
+        if PROFILES[sc.profile]["vehicle"] or self.cells is None or sc.water_level <= 0:
+            return []
+        closed, wet = self.closed_mask(sc, plan), self.flooded_nodes(sc, plan)
+        labels, main, _ = self.network(sc, plan, closed, wet)
+        stranded = ~np.isfinite(times) & ~wet
+        groups = []  # (junctions gained, members, where a boat could land)
+        served = np.flatnonzero(np.isfinite(times) & ~wet)
+        for comp in np.unique(labels[stranded]):
+            members = np.flatnonzero((labels == comp) & stranded)
+            groups.append((len(members), members, served))
+        sizes = np.bincount(labels[labels >= 0])
+        for comp in np.flatnonzero(sizes >= self.n // 50):
+            if comp != main:
+                groups.append((int(sizes[comp]), np.flatnonzero(labels == comp), np.flatnonzero(labels == main)))
+        out, seen = [], set()
+        smallest = min(10, max(1, self.n // 100))
+        for size, members, landing in sorted(groups, key=lambda g: -g[0]):
+            if size < smallest or len(out) >= 6 or len(landing) == 0:
+                continue
+            tree = cKDTree(np.c_[self.x[landing], self.y[landing]])
+            dist, near = tree.query(np.c_[self.x[members], self.y[members]], distance_upper_bound=BOAT_REACH)
+            for i in np.argsort(dist)[:40]:
+                if not np.isfinite(dist[i]):
+                    break
+                a, b = int(members[i]), int(landing[near[i]])
+                if (a, b) not in seen and self.water_share(sc, a, b) >= BOAT_WATER:
+                    seen.add((a, b))
+                    out.append(({"a": a, "b": b, "m": float(dist[i])}, size))
+                    break
+        return out
+
     def shuttle_candidates(self, sc: Scenario, plan: Plan, times: np.ndarray) -> list[dict]:
         """Road shuttles from the slowest (but road-connected) neighbourhoods to a hospital."""
         if PROFILES[sc.profile]["vehicle"]:
@@ -529,6 +792,7 @@ class City:
         """Spend a repair budget on restorations, medical camps and shuttles.
 
         argus     - best access gain per crew unit at each step
+        biggest   - same tools, but always help the largest number of junctions first
         roads     - the same choice limited to reopening roads (no camps or shuttles)
         shortest  - baseline: reopen the shortest closed segments first
         random    - baseline: reopen closed segments in random order
@@ -538,7 +802,11 @@ class City:
 
         def restored(times):  # only flood damage counts: no credit for beating a normal day
             return access_score(np.maximum(times, normal))
-        if strategy not in ("argus", "roads"):
+        def value(trial, times):
+            closed, wet = self.closed_mask(sc, trial), self.flooded_nodes(sc, trial)
+            return restored(times) + NETWORK_WEIGHT * self.network(sc, trial, closed, wet)[2]
+        tools = strategy in ("argus", "biggest")
+        if strategy not in ("argus", "biggest", "roads"):
             idx = np.flatnonzero(self.closed_mask(sc))
             costs = self.repair_cost(sc, idx)
             idx, costs = idx[np.isfinite(costs)], costs[np.isfinite(costs)]
@@ -553,7 +821,8 @@ class City:
                 plan.opened.add(int(idx[i]))
             return {"plan": plan, "spent": round(spent, 1), "actions": []}
 
-        for _ in range(16):
+        seen_rank: dict = {}  # how good each option looked when last tried
+        for _ in range(24):
             left = budget - spent
             if left < 0.5:
                 break
@@ -561,37 +830,73 @@ class City:
             wet = self.flooded_nodes(sc, plan)
             targets = np.unique(np.r_[self.fac_nodes["hospital"], np.array(plan.camps, int)]).astype(int)
             times = self.times_to(graph, targets, wet)
-            score = restored(times)
+            score, joined = value(plan, times), restored(times)
             options = []
             for units, edges, size in self.corridors(sc, plan, left):
-                trial = Plan(plan.opened | set(edges), plan.camps, plan.shuttles)
+                trial = Plan(plan.opened | set(edges), plan.camps, plan.shuttles, plan.boats)
                 options.append((units, trial, "corridor", edges, size))
-            if strategy == "argus" and left >= CAMP_COST:
+            if tools and left >= CAMP_COST:
                 for node in self.camp_candidates(sc, plan, times):
-                    options.append((CAMP_COST, Plan(plan.opened, plan.camps + [node], plan.shuttles),
+                    options.append((CAMP_COST, Plan(plan.opened, plan.camps + [node], plan.shuttles, plan.boats),
                                     "camp", node, 0))
-            for shuttle in self.shuttle_candidates(sc, plan, times) if strategy == "argus" else []:
+            for boat, size in self.boat_candidates(sc, plan, times) if tools else []:
+                units = BOAT_COST + BOAT_PER_100M * boat["m"] / 100
+                if units <= left:
+                    options.append((units, Plan(plan.opened, plan.camps, plan.shuttles, plan.boats + [boat]),
+                                    "boat", boat, size))
+            for shuttle in self.shuttle_candidates(sc, plan, times) if tools else []:
                 units = SHUTTLE_BASE + SHUTTLE_KM * shuttle["km"]
                 if units <= left:
-                    options.append((units, Plan(plan.opened, plan.camps, plan.shuttles + [shuttle]),
+                    options.append((units, Plan(plan.opened, plan.camps, plan.shuttles + [shuttle], plan.boats),
                                     "shuttle", shuttle, 0))
+            # lazy greedy: an option rarely gets better as others are done, so try the
+            # most promising first and stop once none left could beat the best found
+            def key(option):
+                kind, item = option[2], option[3]
+                return kind, (tuple(item) if kind == "corridor" else item if kind == "camp" else
+                              (item["a"], item["b"]) if kind == "boat" else tuple(item["stops"]))
+            never = (float("inf"),) if strategy == "biggest" else float("inf")
+            options.sort(key=lambda o: seen_rank.get(key(o), never), reverse=True)
             best = None
-            for units, trial, kind, item, size in options:
+            for option in options:
+                units, trial, kind, item, size = option
+                if best is not None and seen_rank.get(key(option), never) <= best[0]:
+                    break
                 graph_t, _ = self.travel_graph(sc, trial)
                 wet_t = self.flooded_nodes(sc, trial)
                 targets_t = np.unique(np.r_[self.fac_nodes["hospital"], np.array(trial.camps, int)]).astype(int)
                 times_t = self.times_to(graph_t, targets_t, wet_t)
-                gain = restored(times_t) - score
-                if gain > 0.02 and (best is None or gain / units > best[0]):
-                    reached = int((np.isfinite(times_t) & ~np.isfinite(times)).sum())
-                    best = (gain / units, units, trial, kind, item, gain, reached)
+                gain = value(trial, times_t) - score
+                reached = int((np.isfinite(times_t) & ~np.isfinite(times)).sum())
+                rank = gain / units if strategy != "biggest" else (reached, gain)
+                seen_rank[key(option)] = rank
+                if gain <= 0.02:
+                    continue
+                if best is None or rank > best[0]:
+                    best = (rank, units, trial, kind, item, restored(times_t) - joined, reached)
             if best is None:
-                break
+                # nothing left shortens anyone's way to hospital much: spend the rest rejoining cut-off streets
+                spare = self.corridors(sc, plan, left, rejoin=True)
+                if not spare:
+                    break
+                units, edges, size = max(spare, key=lambda c: c[2] / max(c[0], 0.1))
+                trial = Plan(plan.opened | set(edges), plan.camps, plan.shuttles, plan.boats)
+                graph_t, _ = self.travel_graph(sc, trial)
+                times_t = self.times_to(graph_t, targets, self.flooded_nodes(sc, trial))
+                reached = int((np.isfinite(times_t) & ~np.isfinite(times)).sum())
+                best = (0, units, trial, "corridor", edges, max(restored(times_t) - joined, 0), reached)
+                options = []
             _, units, plan, kind, item, gain, reached = best
+            size_of = {id(option[3]): option[4] for option in options if option[2] == "boat"}
             spent += units
             action = {"type": kind, "cost": round(units, 1), "gain": round(gain, 2), "reconnected": reached}
             if kind == "corridor":
                 action.update(self.describe(list(item)))
+            elif kind == "boat":
+                action.update(name="Boat crossing", near=self.places[self.node_place[item["a"]]]["name"],
+                              metres=int(item["m"]), size=size_of[id(item)],
+                              path=[self.point(item["a"]), self.point(item["b"])],
+                              lat=float(self.lat[item["a"]]), lon=float(self.lon[item["a"]]))
             elif kind == "camp":
                 action.update(name="Temporary medical camp", near=self.places[self.node_place[item]]["name"],
                               lat=float(self.lat[item]), lon=float(self.lon[item]))
@@ -612,3 +917,15 @@ def access_score(times: np.ndarray) -> float:
     """0-100: everyone next to a hospital = 100, everyone cut off = 0."""
     ok = np.isfinite(times)
     return float(100 * np.mean(np.where(ok, 1 - np.minimum(np.where(ok, times, 0), HORIZON) / HORIZON, 0)))
+
+
+def store_critical(path: Path) -> None:
+    """Rank the dry-day key links once and keep them in the snapshot: too slow to work out during a click."""
+    city = City(path)
+    city.data.pop("critical", None)
+    ranked = {profile: city.critical_links(Scenario(profile=profile)) for profile in PROFILES}
+    with gzip.open(path, "rt") as handle:
+        data = json.load(handle)
+    data["critical"] = ranked
+    with gzip.open(path, "wt") as handle:
+        json.dump(data, handle, separators=(",", ":"))

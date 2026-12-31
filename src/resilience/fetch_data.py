@@ -3,11 +3,16 @@
 Sources
   * OpenStreetMap via the Overpass API (ODbL) - roads, facilities, rivers,
     neighbourhood names, bus and metro route relations.
-  * SRTM elevation, tile N18E073, via AWS Terrain Tiles (public domain data).
+  * SRTM elevation (tile N18E073 for Pune) via AWS Terrain Tiles (public domain data).
+
+Another city: set ARGUS_BBOX="south,west,north,east" (and ARGUS_RAW to a fresh folder) before
+running this and build_snapshot.py.
 """
 from __future__ import annotations
 
 import json
+import math
+import os
 from concurrent.futures import ThreadPoolExecutor
 import sys
 import time
@@ -15,15 +20,19 @@ from pathlib import Path
 
 import requests
 
-RAW = Path(__file__).resolve().parent / "raw"
+RAW = Path(os.environ.get("ARGUS_RAW") or Path(__file__).resolve().parent / "raw")
 # south, west, north, east: central Pune along the Mutha and Mula rivers
-BBOX = (18.455, 73.795, 18.565, 73.895)
+BBOX = tuple(float(v) for v in os.environ.get("ARGUS_BBOX", "18.455,73.795,18.565,73.895").split(","))
+LAT_TILE, LON_TILE = math.floor(BBOX[0]), math.floor(BBOX[1])      # south-west corner of the SRTM tile
+if math.floor(BBOX[2]) != LAT_TILE or math.floor(BBOX[3]) != LON_TILE:
+    raise SystemExit("ARGUS_BBOX must sit inside one 1-degree elevation tile")
+TILE = f"{'N' if LAT_TILE >= 0 else 'S'}{abs(LAT_TILE):02d}{'E' if LON_TILE >= 0 else 'W'}{abs(LON_TILE):03d}"
 OVERPASS = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.private.coffee/api/interpreter",
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 ]
-ELEVATION = "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N18/N18E073.hgt.gz"
+ELEVATION = f"https://s3.amazonaws.com/elevation-tiles-prod/skadi/{TILE[:3]}/{TILE}.hgt.gz"
 AGENT = {"User-Agent": "argus-resilience-prototype/1.0"}
 
 TILES = 3  # the area is requested as TILES x TILES boxes to keep responses small
@@ -110,7 +119,7 @@ def main() -> None:
         data = {"elements": list(merged.values())}
         out.write_text(json.dumps(data))
         print(f"{name}: {len(data['elements'])} elements, {out.stat().st_size / 1e6:.1f} MB")
-    tile = RAW / "N18E073.hgt.gz"
+    tile = RAW / f"{TILE}.hgt.gz"
     if not tile.exists():
         download(ELEVATION, tile)
     print(f"elevation: {tile.stat().st_size / 1e6:.1f} MB")

@@ -8,7 +8,10 @@ import json
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
+
+import argus_bridge
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from engine import City, Plan, Scenario  # noqa: E402
@@ -60,8 +63,8 @@ def test_losing_the_crossing_cuts_off_the_east_bank(city):
     before = city.assess(Scenario(0))["metrics"]
     after = city.assess(Scenario(11))["metrics"]
     assert before["connected"]["hospital"] == 100
-    # nodes 1 and 2 are under water, 3 and 4 are stranded
-    assert after["connected"]["hospital"] == 20
+    # nodes 1 and 2 are under water; of the three still dry, 3 and 4 are stranded
+    assert after["connected"]["hospital"] == 33.3
     assert after["cut_off_junctions"] == 4
 
 
@@ -93,3 +96,77 @@ def test_route_is_blocked_then_restored(city):
 def test_critical_links_name_the_crossing(city):
     ranked = city.critical_links(Scenario(0, closed_edges={1, 4}))
     assert ranked and ranked[0]["name"] in {"River Bridge", "Old Causeway"}
+
+
+@pytest.mark.parametrize("note, blocked, clear", [
+    ("Road flooded, cannot pass", True, False),
+    ("Bridge washed away, water has receded", True, False),
+    ("रास्ता बंद है, पानी भरा है", True, False),
+    ("पूल वाहून गेला", True, False),
+    ("Road is not clear yet", True, False),
+    ("Water receded, road open", False, True),
+    ("रस्ता सुरू, पाणी ओसरले", False, True),
+    ("Some water near the temple", False, False),
+    ("please come", False, False),
+])
+def test_report_note_never_guesses_open(note, blocked, clear):
+    found = argus_bridge.classify_text(note)
+    assert (found["road_blocked"], found["clear"], found["review"]) == (blocked, clear, not blocked and not clear)
+
+
+def test_boat_reaches_the_cut_off_bank(city):
+    flood = Scenario(water_level=4)  # both crossings are under water
+    before = city.assess(flood)["metrics"]
+    after = city.assess(flood, Plan(boats=[{"a": 0, "b": 3, "m": 600}]))["metrics"]  # landings on dry ground
+    assert after["network_connected"] > before["network_connected"]
+
+
+def test_load_turns_names_into_segments(city):
+    from server import App
+
+    app = App.__new__(App)
+    app.city = city
+    loaded = app.load({"water_level": 2, "closed_names": ["river bridge"]})
+    assert loaded == {"water_level": 2.0, "closed_edges": [1], "closed_routes": [], "profile": "resident"}
+    with pytest.raises(ValueError):
+        app.load({"closed_names": ["No Such Bridge"]})
+
+
+def planner_inputs(city):
+    from scipy.spatial import cKDTree
+
+    pairs = np.c_[city.u, city.v]
+    return city.x, city.y, pairs, city.length, cKDTree(np.c_[city.x, city.y])
+
+
+def test_gtfs_feed_becomes_a_route(city, tmp_path, monkeypatch):
+    import build_snapshot as build
+
+    west, south, east, north = 73.79, 18.49, 73.82, 18.51
+    for name, value in (("WEST", west), ("SOUTH", south), ("EAST", east), ("NORTH", north),
+                        ("LAT0", city.lat0), ("LON0", city.lon0), ("MX", city.mx), ("MY", city.my)):
+        monkeypatch.setattr(build, name, value)
+    stops = "stop_id,stop_name,stop_lat,stop_lon\n" + "".join(
+        f"s{i},Stop {i},{city.lat[i]},{city.lon[i]}\n" for i in (0, 2, 4))
+    calls = "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n" + "".join(
+        f"t{k},07:{k}0:00,07:{k}0:00,s0,1\nt{k},07:{k}5:00,07:{k}5:00,s2,2\nt{k},07:{k}9:00,07:{k}9:00,s4,3\n"
+        for k in range(4))
+    (tmp_path / "stops.txt").write_text(stops)
+    (tmp_path / "stop_times.txt").write_text(calls)
+    (tmp_path / "trips.txt").write_text("route_id,trip_id\n" + "".join(f"r1,t{k}\n" for k in range(4)))
+    (tmp_path / "routes.txt").write_text("route_id,route_short_name,route_type\nr1,7,3\n")
+    [route] = build.gtfs_transit(tmp_path, *planner_inputs(city))
+    assert (route["name"], route["mode"], route["stops"]) == ("7", "bus", [0, 2, 4])
+    assert route["wait"] == 5  # a bus every 10 minutes
+    assert all(hop["edges"] for hop in route["hops"])
+
+    (tmp_path / "places.csv").write_text(
+        f"name,kind,lat,lon\nEast Clinic,hospital,{city.lat[4]},{city.lon[4]}\nFar Away,hospital,18.6,73.9\n")
+    found = build.load_destinations(tmp_path / "places.csv", planner_inputs(city)[-1])
+    assert [(f["name"], f["node"]) for f in found] == [("East Clinic", 4)]
+
+
+def test_stored_bridge_ranking_matches_a_fresh_one():
+    pune = City()
+    stored = pune.data.pop("critical")["resident"]
+    assert json.loads(json.dumps(pune.critical_links(Scenario()))) == stored

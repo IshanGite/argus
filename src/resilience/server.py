@@ -30,6 +30,7 @@ def b64(array: np.ndarray) -> str:
 class App:
     def __init__(self):
         self.city = City()
+        self._recovered: dict = {}
         self.lock = threading.Lock()
         self._mesh: safety.Mesh | None = None
         self._plans: dict = {}
@@ -44,6 +45,7 @@ class App:
             "major": b64(np.array([2 if k in ("motorway", "trunk", "primary") else
                                    1 if k in ("secondary", "tertiary") else 0 for k in c.cls], dtype="u1")),
             "bridge": b64(c.bridge.astype("u1")), "unlit": b64(c.unlit.astype("u1")),
+            "lit": b64(c.tagged_lit.astype("u1")), "lit_share": round(100 * float(c.length[c.tagged_lit].sum() / c.length.sum()), 1),
             "threshold": b64(c.threshold.astype("<f4")), "node_flood": b64(c.node_flood.astype("<f4")),
             "facilities": c.facilities, "rivers": d["rivers"],
             "routes": [{"name": r["name"], "mode": r["mode"], "points": [c.point(s) for s in r["stops"]]}
@@ -58,6 +60,15 @@ class App:
 
     def scenario(self, body: dict) -> Scenario:
         closed = {int(e) for e in body.get("closed_edges", [])}
+        if any(not 0 <= e < self.city.m for e in closed):
+            raise ValueError("closed_edges contains a segment that is not on this map")
+        wanted = {str(n).strip().lower() for n in body.get("closed_names", [])}
+        if wanted:
+            found = {e for e, n in enumerate(self.city.name) if n.strip().lower() in wanted}
+            missing = wanted - {self.city.name[e].strip().lower() for e in found}
+            if missing:
+                raise ValueError("no road or bridge on this map is called: " + ", ".join(sorted(missing)))
+            closed.update(found)
         for point in body.get("closed_points", []):
             closed.update(self.city.edges_near(point["lat"], point["lon"], point.get("radius_m", 60)))
         profile = body.get("profile", "resident")
@@ -66,7 +77,11 @@ class App:
         level = float(body.get("water_level", 0))
         if not 0 <= level <= 15:
             raise ValueError("water_level must be between 0 and 15 metres")
-        return Scenario(level, closed, set(body.get("closed_routes", [])), profile)
+        routes = {str(r) for r in body.get("closed_routes", [])}
+        unknown = routes - {r["name"] for r in self.city.routes}
+        if unknown:
+            raise ValueError("no bus or metro route on this map is called: " + ", ".join(sorted(unknown)))
+        return Scenario(level, closed, routes, profile)
 
     def view(self, sc: Scenario, plan: Plan | None = None) -> dict:
         """An assessment packed for the browser."""
@@ -80,25 +95,54 @@ class App:
     def assess(self, body: dict) -> dict:
         return self.view(self.scenario(body))
 
+    def load(self, body: dict) -> dict:
+        """Turn a failure scenario file (names and points) into this map's segments."""
+        sc = self.scenario(body)
+        return {"water_level": sc.water_level, "closed_edges": sorted(int(e) for e in sc.closed_edges),
+                "closed_routes": sorted(sc.closed_routes), "profile": sc.profile}
+
     def recover(self, body: dict) -> dict:
         sc = self.scenario(body)
         budget = min(max(float(body.get("budget", 40)), 1), 200)
-        before = self.city.assess(sc, detail=False)
+        key = (sc.water_level, frozenset(sc.closed_edges), frozenset(sc.closed_routes), sc.profile, budget)
+        if key in self._recovered:
+            return self._recovered[key]
+        before = self.city.assess(sc)["metrics"]
         ours = self.city.recover(sc, budget)
         after = self.view(sc, ours["plan"])
-        compare = {"none": before}
+        plan = ours["plan"]
+        compare = {"normal": self.city.baseline(sc.profile), "none": before}
         compare["argus"] = after["metrics"]
         short = self.city.recover(sc, budget, "shortest")
         compare["shortest"] = self.city.assess(sc, short["plan"], detail=False)
         runs = [self.city.assess(sc, self.city.recover(sc, budget, "random", seed)["plan"], detail=False)
                 for seed in range(3)]
         compare["random"] = average(runs)
-        plan = ours["plan"]
-        return {"actions": ours["actions"], "spent": ours["spent"], "budget": budget, "after": after,
-                "compare": compare, "opened": sorted(plan.opened),
+        # travel time before and after for the same places: those that could still reach care in the flood
+        times = {"normal": self.city.normal_times(sc.profile), "none": self.city.hospital_times(sc),
+                 "argus": self.city.hospital_times(sc, plan)}
+        same = np.isfinite(times["normal"]) & np.isfinite(times["none"])
+        # streets the flood makes slower, the same set in all three columns (all streets if it slows none)
+        slowed = same & (np.where(same, times["none"], 0) - np.where(same, times["normal"], 0) >= 1)
+        group = slowed if slowed.any() else same
+        trip = {k: round(float(t[group].mean()), 1) if group.any() else None for k, t in times.items()}
+        result = {"actions": ours["actions"], "spent": ours["spent"], "budget": budget, "after": after,
+                "compare": compare, "trip": trip, "opened": sorted(plan.opened),
                 "camps": [self.city.point(n) for n in plan.camps],
                 "shuttles": [[self.city.point(n) for n in s["path"]] for s in plan.shuttles],
-                "plan": {"opened": sorted(plan.opened), "camps": plan.camps, "shuttles": plan.shuttles}}
+                "plan": {"opened": sorted(plan.opened), "camps": plan.camps, "shuttles": plan.shuttles,
+                         "boats": plan.boats}}
+        if len(self._recovered) >= 24:
+            self._recovered.clear()
+        self._recovered[key] = result
+        return result
+
+    def compare(self, body: dict) -> dict:
+        """The slower baselines, fetched after the plan is already on screen."""
+        sc = self.scenario(body)
+        budget = min(max(float(body.get("budget", 40)), 1), 200)
+        return {s: self.city.assess(sc, self.city.recover(sc, budget, s)["plan"], detail=False)
+                for s in ("biggest", "roads")}
 
     def route(self, body: dict) -> dict:
         sc = self.scenario(body)
@@ -107,7 +151,8 @@ class App:
                "during": self.city.route(sc, lat, lon)}
         if body.get("plan"):
             p = body["plan"]
-            out["after"] = self.city.route(sc, lat, lon, Plan(set(p["opened"]), p["camps"], p["shuttles"]))
+            out["after"] = self.city.route(sc, lat, lon, Plan(set(p["opened"]), p["camps"], p["shuttles"],
+                                                                p.get("boats", [])))
         return out
 
     def critical(self, body: dict) -> dict:
@@ -187,7 +232,7 @@ def average(metrics: list[dict]) -> dict:
     return out
 
 
-POSTS = ("assess", "recover", "route", "critical", "report", "equity", "mesh", "sos", "dispatch", "publish")
+POSTS = ("load", "assess", "recover", "compare", "route", "critical", "report", "equity", "mesh", "sos", "dispatch", "publish")
 
 
 def answer(app: App, path: str, body: dict | None = None) -> tuple[int, dict]:
@@ -202,7 +247,7 @@ def answer(app: App, path: str, body: dict | None = None) -> tuple[int, dict]:
         if path.startswith("/api/") and path[5:] in POSTS and body is not None:
             return 200, getattr(app, path[5:])(body)
         return 404, {"error": "not found"}
-    except (ValueError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError, IndexError) as exc:
         return 400, {"error": str(exc)}
 
 
